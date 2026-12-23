@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>계산과 판정 테스트</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; color: #222; background: #fff; }
+  #summary { padding: 14px 16px; border-radius: 6px; font-size: 1.15rem; font-weight: 700; background: #fbe3e1; color: #8f1d14; }
+  #summary.pass { background: #dff3e4; color: #14592b; }
+  h2 { font-size: 1rem; margin: 24px 0 6px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #ddd; }
+  th:first-child { width: 44%; }
+  th:last-child { width: 4em; }
+  th:last-child, td:last-child { white-space: nowrap; }
+  td.pass { color: #14592b; font-weight: 700; }
+  td.fail { color: #fff; background: #b3261e; font-weight: 700; }
+</style>
+</head>
+<body>
+<h1>계산과 판정 테스트</h1>
+<p id="summary">테스트가 실행되지 않았습니다. calc.js, judge.js, tests.js, judge-tests.js, kla-tests.js, dims3d.js, dims-tests.js가 이 파일과 같은 폴더에 있는지 확인하세요.</p>
+<div id="results"></div>
+<script src="calc.js"></script>
+<script src="judge.js"></script>
+<script src="tests.js"></script>
+<script src="judge-tests.js"></script>
+<script src="kla-tests.js"></script>
+<script src="dims3d.js"></script>
+<script src="dims-tests.js"></script>
+<script>
+  const results = [...runCalcTests(Calc), ...runJudgeTests(Calc, Judge), ...runKlaTests(Calc, Judge), ...runDimsTests(Dims3D, Calc, Judge)];
+  const failed = results.filter((r) => !r.pass).length;
+  const summary = document.getElementById("summary");
+  summary.textContent = `전체 ${results.length}개 중 통과 ${results.length - failed}개, 실패 ${failed}개`;
+  summary.className = results.length > 0 && failed === 0 ? "pass" : "";
+  const el = (tag, text, cls) => {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (cls) node.className = cls;
+    return node;
+  };
+  const box = document.getElementById("results");
+  for (const group of new Set(results.map((r) => r.group))) {
+    const rows = results.filter((r) => r.group === group);
+    box.append(el("h2", `${group} (${rows.filter((r) => r.pass).length}/${rows.length})`));
+    const table = el("table");
+    const head = el("tr");
+    for (const t of ["항목", "정답", "계산 결과", "판정"]) head.append(el("th", t));
+    table.append(head);
+    for (const r of rows) {
+      const tr = el("tr");
+      tr.append(el("td", r.name), el("td", r.expected), el("td", r.actual), el("td", r.pass ? "통과" : "실패", r.pass ? "pass" : "fail"));
+      table.append(tr);
+    }
+    const scroll = el("div", undefined, "scroll");
+    scroll.append(table);
+    box.append(scroll);
+  }
+</script>
+</body>
+</html>

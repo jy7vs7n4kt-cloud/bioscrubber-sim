@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>일체형 세정집진기 전력 절감 판정</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>일체형 세정집진기 전력 절감 판정</h1>
+  <p>유수식 세정집진기에 활성슬러지를 합친 일체형이, 별도 폭기조를 둔 기존 구성보다 전기를 덜 쓰는지 봅니다. 대상 장치는 수평형 나선 가이드 베인 세정집진기입니다.</p>
+</header>
+
+<p id="load-error" class="card">화면을 시작하지 못했습니다. calc.js, judge.js, app.js, style.css가 index.html과 같은 폴더에 있는지 확인하세요.</p>
+
+<div id="mini" aria-hidden="true"></div>
+
+<main id="app" hidden>
+  <section class="card inputs" aria-label="입력">
+    <div class="presets" role="group" aria-label="프리셋">
+      <button type="button" data-preset="default">기본값</button>
+      <button type="button" data-preset="flow10000">10,000 m³/h</button>
+      <button type="button" data-preset="feedFactory">사료공장 실측</button>
+    </div>
+    <p class="note">누르면 모든 입력이 그 프리셋의 값으로 바뀝니다.</p>
+    <div id="fields"></div>
+  </section>
+
+  <div class="output">
+    <section id="input-error" class="card" role="alert" hidden>
+      <h2>입력을 확인해 주세요</h2>
+      <ul></ul>
+    </section>
+
+    <div id="results">
+      <section class="card" aria-label="판정 결과">
+        <div id="verdict" aria-live="polite">
+          <span id="verdict-icon" aria-hidden="true"></span>
+          <div>
+            <strong id="verdict-label"></strong>
+            <span id="verdict-rule"></span>
+          </div>
+        </div>
+        <dl class="figures">
+          <div><dt>순절감 전력</dt><dd id="net"></dd></div>
+          <div><dt>절감률</dt><dd id="rate"></dd></div>
+          <div><dt>연간 전기요금 차이</dt><dd id="annual"></dd></div>
+        </dl>
+        <h2>손익분기 추가 압력손실</h2>
+        <dl class="figures two">
+          <div><dt>분담률 100%, 추가 펌프 0일 때 (최대 허용치)</dt><dd id="be-max"></dd></div>
+          <div class="minor"><dt id="be-now-label"></dt><dd id="be-now"></dd></div>
+        </dl>
+      </section>
+
+      <section id="kla" class="card" aria-label="KLa로 계산한 산소 분담률" hidden>
+        <h2>KLa로 계산한 산소 분담률</h2>
+        <dl class="figures">
+          <div><dt>산소전달량</dt><dd id="kla-transfer"></dd></div>
+          <div><dt>계산된 분담률</dt><dd id="kla-share"></dd></div>
+          <div><dt>분담률 100%에 필요한 최소 KLa</dt><dd id="kla-min"></dd></div>
+        </dl>
+        <p class="note" id="kla-capped" hidden></p>
+        <h2 class="sub">손익분기 최소 KLa (순절감 0)</h2>
+        <dl class="figures two">
+          <div><dt id="kla-be-label"></dt><dd id="kla-be"></dd></div>
+          <div class="minor"><dt>손익분기에 필요한 산소 분담률</dt><dd id="kla-be-share"></dd></div>
+        </dl>
+        <p class="note">두 최소 KLa는 모두 현재 수조 부피 기준입니다. 접촉 면적을 그대로 두고 부피만 키우면 KLa가 낮아지므로, 부피를 바꿀 때는 KLa도 다시 정해야 합니다.</p>
+      </section>
+
+      <section id="tank" class="card" aria-label="수조 부피 확인">
+        <p id="tank-title"></p>
+        <dl class="figures">
+          <div><dt>필요 반응조 부피</dt><dd id="tank-need"></dd></div>
+          <div><dt>현재 수조 부피</dt><dd id="tank-now"></dd></div>
+          <div><dt>용적부하 / 기준값</dt><dd id="tank-load"></dd></div>
+        </dl>
+        <p class="note">위의 색 판정과 별개입니다. 전기가 절감돼도 수조가 부족할 수 있습니다.</p>
+      </section>
+
+      <section class="card" aria-label="전력 분해">
+        <h2>전력 분해 (kW)</h2>
+        <ul class="legend" id="bar-legend"></ul>
+        <div id="bars"></div>
+        <div class="scroll"><table id="bar-table"></table></div>
+      </section>
+
+      <section class="card" aria-labelledby="heat-title">
+        <h2 id="heat-title"></h2>
+        <ul class="legend">
+          <li><i class="key green"></i>절감</li>
+          <li><i class="key yellow"></i>손익분기 근처</li>
+          <li><i class="key red"></i>손실</li>
+          <li><i class="key line"></i>손익분기선</li>
+          <li><i class="key dot"></i>현재 위치</li>
+        </ul>
+        <div id="heatmap"></div>
+        <p class="note" id="heat-note"></p>
+        <details>
+          <summary>손익분기와 총소비전력을 표로 보기</summary>
+          <div class="scroll"><table id="heat-table"></table></div>
+        </details>
+      </section>
+    </div>
+
+    <section class="card" aria-labelledby="view3d-title">
+      <h2 id="view3d-title">3D 공정 개념도</h2>
+      <p class="disclaimer-3d">개념도이며 유동 해석(CFD) 결과가 아님</p>
+      <p id="view3d-fail">3D 그림을 표시할 수 없습니다. 계산과 판정 결과는 그대로 쓸 수 있습니다.</p>
+      <div id="view3d" hidden>
+        <div class="bar3d process" role="group" aria-label="공정">
+          <button type="button" data-process="separate" aria-pressed="false">기존 분리형</button>
+          <button type="button" data-process="integrated" aria-pressed="true">제안 일체형</button>
+        </div>
+        <div class="bar3d">
+          <button type="button" id="view3d-all">전체 보기</button>
+          <button type="button" id="view3d-inside">장치 보기</button>
+          <button type="button" id="view3d-in" aria-label="확대">＋</button>
+          <button type="button" id="view3d-out" aria-label="축소">−</button>
+          <button type="button" id="view3d-play">정지</button>
+        </div>
+        <div id="view3d-canvas" role="img" aria-label="세정집진장치의 3D 개념도. 치수는 아래 치수표에 있습니다."></div>
+        <p id="view3d-crowded" class="note" hidden>부품 이름은 "장치 보기"를 누르면 보입니다.</p>
+        <p id="view3d-air"></p>
+        <p id="view3d-stale" class="note" hidden>입력에 오류가 있어 마지막 정상 값으로 그린 그림입니다.</p>
+        <div class="bar3d">
+          <span role="radiogroup" aria-label="이름표">
+            <label><input type="radio" name="view3d-labels" value="parts" checked>부품 이름</label>
+            <label><input type="radio" name="view3d-labels" value="dims">치수 (mm)</label>
+            <label><input type="radio" name="view3d-labels" value="none">숨기기</label>
+          </span>
+          <label><input type="checkbox" id="view3d-outline" checked>필요 부피 윤곽선</label>
+          <small id="view3d-outline-note"></small>
+        </div>
+        <div class="bar3d level3d">
+          <label for="view3d-level">수위</label>
+          <input type="range" id="view3d-level" min="80" max="140" step="1" value="126">
+          <strong id="view3d-level-value">126 mm</strong>
+          <span id="view3d-speed"></span>
+        </div>
+        <p id="view3d-notes" class="warn3d" aria-live="polite"></p>
+        <p class="note">보라색은 배기가스, 파란 점은 수면 충돌로 튄 물방울, 파란 물결은 수막, 흰 점은 폭기 기포입니다. 움직임은 경로를 보여 주려고 그린 것으로 실제보다 느리고, 크기와 개수는 실제 값이 아닙니다.</p>
+        <p class="note">끌면 돌아가고, 그림을 한 번 누른 뒤 휠을 굴리면 확대됩니다. 수위는 그림에만 쓰며 전력 계산에는 영향을 주지 않습니다. 치수선은 문헌이 실선, 계산이 긴 점선, 가정이 짧은 점선입니다.</p>
+      </div>
+      <details id="dims" hidden>
+        <summary>치수와 근거 보기</summary>
+        <p class="note">계산값과 가정값은 실제 제품의 치수가 아니라 문헌 설계 기준에 따른 추정 치수입니다. 출처 [A]~[E]의 주소는 docs/상수_출처표.md 2.12에 있습니다.</p>
+        <div class="scroll"><table id="dims-table"></table></div>
+      </details>
+    </section>
+  </div>
+</main>
+
+<footer class="card">
+  <p class="disclaimer">개념 수준의 계산이며 실험값이 아님</p>
+  <h2>주요 가정</h2>
+  <ul>
+    <li>산소요구량은 포집된 유기물 1 kg당 0.8 kg O₂로 봅니다 [가정].</li>
+    <li>BOD 부하도 포집 유기물 × 0.8로 봅니다 [가정]. 폭기 전력과 같은 가정을 쓰기 위해서입니다.</li>
+    <li>포집된 유기물이 전부 물에서 분해된다고 봅니다. 덜 분해되면 일체형의 이득이 과대평가됩니다.</li>
+    <li>포집률 0.90은 분진 집진효율 가정값입니다. 가스상 유기물이 덜 잡히면 일체형의 이득도 작아집니다.</li>
+    <li>일체형의 폭기 전력은 기액접촉으로 부족한 산소를 채우는 "보조 폭기"입니다.</li>
+    <li>산소 분담률과 추가 압력손실은 실제로는 서로 연결됩니다. 직접 입력한 분담률을 달성할 수 있는지는 판정하지 않습니다.</li>
+    <li>KLa는 물 부피당 값이라, 접촉 면적을 그대로 두고 수조 부피만 키우면 KLa가 낮아진다. 이 시뮬레이터는 KLa와 수조 부피를 독립된 입력으로 받으므로, 부피를 키울 때는 KLa도 함께 다시 정해야 한다.</li>
+    <li>KLa와 추가 압력손실은 자동으로 연결되지 않습니다. KLa를 높이는 데 드는 압력손실이나 펌프 전력은 따로 입력해야 합니다.</li>
+    <li>KLa와 용존산소는 청수 기준입니다. 슬러지가 있는 물에서는 KLa가 더 낮을 수 있어 분담률이 과대평가될 수 있습니다.</li>
+    <li>기존 구성의 세정수 이송 펌프는 0 kW로 봅니다 [가정]. 유수식은 순환 펌프가 없는 구조입니다.</li>
+    <li>팬 전력에는 세정집진기 압력손실만 넣었고, 덕트 등은 뺐습니다.</li>
+    <li>색 판정의 노란색 폭은 절감률 ±2%입니다 [가정].</li>
+    <li>수조 부피 0.53 m³는 반응조로 설계된 부피가 아닙니다. 장치의 수조 보유 수량(정기 교체 수량)이며, 일체형에서 이 물을 그대로 반응조로 쓴다고 가정한 시작값입니다 [가정].</li>
+    <li>용적부하는 하루 24시간 가동으로 계산합니다. 수조 경고는 기준값과의 비교일 뿐, 처리 성능을 보장하지 않습니다.</li>
+    <li>3D 그림은 개념도이며 유동 해석(CFD) 결과가 아닙니다. 계산값과 가정값 치수는 문헌 설계 기준에 따른 추정 치수이고, 장치는 유량과 상관없이 5번 형번 한 대로 그립니다.</li>
+    <li>암모니아 질산화에 드는 산소는 들어 있지 않습니다.</li>
+  </ul>
+  <p class="note">[문헌]은 자료에 있는 값, [가정]은 직접 정한 값, [원문 미확인]은 아직 원문을 확인하지 못한 값입니다. 슬라이더로 바꾼 값은 [가정]으로 표시됩니다. 자세한 출처는 docs/상수_출처표.md에 있습니다.</p>
+</footer>
+
+<div id="tooltip" hidden></div>
+<script src="calc.js"></script>
+<script src="judge.js"></script>
+<script src="app.js"></script>
+<!-- 아래는 3D 그림용. 없어도 계산 화면은 동작한다. -->
+<script src="lib/three.js"></script>
+<script src="dims3d.js"></script>
+<script src="view3d.js"></script>
+</body>
+</html>
