@@ -1,5 +1,5 @@
 // 결론 화면. conclusion.js의 결과를 그리기만 한다. 계산 화면이 보내는 "sim-result"를 받아 같은 입력을 쓴다.
-// 결론을 단정하는 문장은 넣지 않고 숫자와 비교만 보여 준다.
+// 맨 위의 결론은 verdict-view.js가 그리고, 여기서는 고정 조건의 비교표만 그린다.
 (function () {
   "use strict";
   if (typeof Conclusion === "undefined") return; // 버튼을 숨긴 채 계산 화면만 쓴다
@@ -38,15 +38,17 @@
   function renderPaths(input) {
     const c = Conclusion.contactCases(input);
     $("paths").hidden = !c.ok;
+    document.querySelector("[data-tab=paths]").hidden = !c.ok;
+    $("paths-max").textContent = c.ok ? Plain.say(`공기가 수면만 스치면 아끼는 비율은 최대 ${finePercent(c.surface.high.savingRate)}%입니다.`, `수면 접촉의 절감률은 최대 ${finePercent(c.surface.high.savingRate)}%입니다.`) : "";
     if (!c.ok) return;
-    fill("paths-table", ["항목", SURFACE, LAYER, "폭기를 전부 대체 (상한)"], [
+    fill("paths-table", ["항목", SURFACE, LAYER, "폭기 전부 대체 (상한)"], [
       ["KLa (h⁻¹)", c.surface.kla.join("~"), c.layer.kla.join("~"), "–"],
       ["접촉용적 (m³)", num(c.surface.volume, 2), num(c.layer.volume, 3), "–"],
       ["산소 분담률", shareRange(c.surface), shareRange(c.layer), "100%"],
       ["절감 전력 (kW)", savingRange(c.surface), savingRange(c.layer), num(c.limit, 2)],
       ["절감률", rateRange(c.surface), rateRange(c.layer), finePercent(c.aerationFraction) + "%"],
     ]);
-    $("paths-note").textContent = `추가 압력손실 0 Pa, 추가 펌프 0 kW, 혼합액 보정계수 ${num(c.alpha, 1)}, 물층 ${num(c.depth)} mm(정수두 약 ${num(c.head)} Pa)로 고정한 값입니다 [가정]. 왼쪽의 "일체형 조건"은 이 표에 쓰지 않습니다. 수면 접촉의 KLa는 환산값, 물층 통과의 KLa는 Voinov 2013의 그래프에서 이 장치의 풍속 14.5 m/s 부근을 읽은 근사값입니다.`;
+    $("paths-note").textContent = `추가 압력손실 0 Pa, 추가 펌프 0 kW, 혼합액 보정계수 ${num(c.alpha, 1)}, 물층 ${num(c.depth)} mm(정수두 약 ${num(c.head)} Pa)로 고정한 값입니다 [가정]. 왼쪽의 입력칸은 이 표에 쓰지 않습니다. 수면 접촉의 KLa는 환산값, 물층 통과의 KLa는 Voinov 2013의 그래프에서 이 장치의 풍속 14.5 m/s 부근을 읽은 근사값입니다.`;
   }
 
   function renderCompare(c, p) {
@@ -185,6 +187,7 @@
     // 이 화면의 조건(추가 압력손실 0)으로 운전 범위를 확인한다. 이유는 계산 화면에 자세히 나온다.
     const outside = r.input.deviceLink === "on" && Device.check({ flow: r.input.flow, pressure: r.input.pressureLoss, level: r.drawing.level ?? undefined }).length > 0;
     $("c-range").hidden = !outside;
+    if (!$("c-fixed").open) return; // 접혀 있으면 3D 그림까지 만들 필요가 없다
     renderCompare(c, p);
     renderShares(c, p);
     renderOptions(c, p, r.input);
@@ -211,6 +214,8 @@
   for (const b of document.querySelectorAll("[data-screen]")) b.addEventListener("click", () => choose(b.dataset.screen));
   $("c-inputs").addEventListener("click", () => showInputs($("app").classList.contains("no-inputs")));
   addEventListener("sim-result", render);
+  $("c-fixed").addEventListener("toggle", render);
+  document.querySelector("[data-screen=conclusion]").hidden = false;
   $("screens").hidden = false;
   render(); // 첫 계산은 이 파일보다 먼저 끝나 있다
 })();

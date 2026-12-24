@@ -123,7 +123,8 @@
     outlet.position.set(L + OUTLET / 2, R, 0);
     body.add(outlet);
     // 통 안의 수면. 수위가 바뀌면 다시 만든다.
-    const surfaceWater = mesh(new THREE.BufferGeometry(), MAT.water, 1);
+    const surfaceMaterial = MAT.water.clone(); // 수위가 바뀔 때 수면만 강조하려고 따로 둔다
+    const surfaceWater = mesh(new THREE.BufferGeometry(), surfaceMaterial, 1);
     body.add(surfaceWater);
     // 옆 수위 조절 수조 (크기는 가정)
     const SIDE = { x: L - 0.25, z: R + 0.4, l: 0.3, h: 0.42, w: 0.3, y: 0.02 };
@@ -139,6 +140,58 @@
       const bottom = SIDE.y - SIDE.h / 2;
       sideWater.scale.y = level - bottom;
       sideWater.position.y = (level + bottom) / 2;
+    }
+
+    /* ----- 물층 (팀의 가정). 수면 위, 가스가 지나는 틈에 그린다. 얇아서 두께를 과장한다 ----- */
+    const LAYER_SCALE = 3;
+    const layerFill = new THREE.MeshBasicMaterial({ color: "#12a5ff", transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
+    const layerEdge = new THREE.LineBasicMaterial({ color: "#d95f00", depthTest: false });
+    const layerGroup = new THREE.Group();
+    body.add(layerGroup);
+    let layerHeight = 0;
+    function setLayer(depth, level) {
+      layerGroup.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      layerGroup.clear();
+      layerGroup.visible = depth !== null;
+      if (depth === null) { layerHeight = 0; return false; }
+      const wanted = (depth / 1000) * LAYER_SCALE;
+      layerHeight = Math.min(wanted, (R - S.innerRadius - level) * 0.97); // 내통에 닿지 않게 한다
+      const y = (v) => level + layerHeight * v, half = (h) => Math.sqrt(R * R - (R - h) ** 2) - 0.004;
+      const x0 = 0.004, x1 = H - 0.004;
+      const add = (geometry) => layerGroup.add(mesh(geometry, layerFill, 6));
+      add(surface((u, v) => new THREE.Vector3(mix(x0, x1, u), y(1), mix(-half(y(1)), half(y(1)), v)), 1, 1));
+      for (const side of [-1, 1]) add(surface((u, v) => new THREE.Vector3(mix(x0, x1, u), y(v), side * half(y(v))), 1, 8));
+      for (const x of [x0, x1]) add(surface((u, v) => new THREE.Vector3(x, y(v), mix(-half(y(v)), half(y(v)), u)), 1, 8));
+      for (const h of [y(0), y(1)]) {
+        const z = half(h), line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([[x0, -z], [x1, -z], [x1, z], [x0, z], [x0, -z]].map(([x, w]) => new THREE.Vector3(x, h, w))), layerEdge);
+        line.renderOrder = 9;
+        layerGroup.add(line);
+      }
+      return layerHeight < wanted;
+    }
+    // 물층이 바뀌면 잠깐 진하게 반짝인다. 재생이 멈춰 있으면 색만 유지한다.
+    // 다른 부품도 같은 방식으로, 바뀐 것만 잠깐 주황색으로 강조한다.
+    const glow = { layer: 0, tank: 0, need: 0, level: 0, bubbles: 0 };
+    const ORANGE = new THREE.Color("#ff7a00"), WATER = surfaceMaterial.color.clone(), WHITE = new THREE.Color("#ffffff");
+    const flash = mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: ORANGE, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }), 6);
+    flash.visible = false;
+    scene.add(flash);
+    function fadeGlow(dt) {
+      for (const k of Object.keys(glow)) glow[k] = Math.max(0, glow[k] - dt / 1.2);
+      layerFill.opacity = 0.6 + 0.35 * glow.layer;
+      surfaceMaterial.color.copy(WATER).lerp(ORANGE, glow.level);
+      bubbles.integrated.material.color.copy(WHITE).lerp(ORANGE, glow.bubbles);
+      const box = Math.max(glow.tank, glow.need);
+      flash.visible = box > 0;
+      flash.material.opacity = 0.45 * box;
+    }
+    function lightUp(parts) {
+      if (!playing) return; // 멈춰 있으면 강조가 꺼지지 않으므로 글로만 알린다
+      for (const part of parts) glow[part] = 1;
+      const from = parts.includes("tank") ? (view.mode === "integrated" ? tank : null) : parts.includes("need") ? (view.mode === "separate" ? sludgeTank : outline) : null;
+      if (!from) { glow.tank = glow.need = 0; return; }
+      flash.position.copy(from.position);
+      flash.scale.copy(from === outline ? outline.scale : from.children[0].scale).multiplyScalar(1.01);
     }
 
     /* ----- 활성슬러지 수조: 윗면이 y=top, 가운데가 (x, z) ----- */
@@ -343,6 +396,7 @@
     }
 
     function step(dt) {
+      fadeGlow(dt);
       for (const p of gasParticles) moveGas(p, dt, view.level);
       for (const p of dropParticles) moveDrop(p, dt, view.level);
       for (const b of bubbleSeeds) { b.y += b.speed * dt; if (b.y > 0.46) { b.y = -0.42; b.x = random(-0.45, 0.45); } }
@@ -400,6 +454,8 @@
     label("body", "parts", "처마판 (탈수부)", "", v3(H + S.dryLength * 0.4, 2 * R + 0.02, 0));
     label("body", "parts", "출구 (팬으로)", "", v3(L + OUTLET, R, 0));
     label("body", "parts", "수위 조절 수조", "", v3(SIDE.x, SIDE.y, SIDE.z + 0.15));
+    const layerLabel = label("body", "layer", "", "", v3(H * 0.3, LEVEL.base, 0.42));
+    layerLabel.node.classList.add("layer");
     const tankLabel = label("integrated", "always", "", "", v3(0, 0, 0));
     const needLabel = label("integrated", "need", "", "", v3(0, 0, 0));
     needLabel.node.classList.add("need");
@@ -417,7 +473,7 @@
 
     /* ----- 상태 ----- */
     // (view와 data는 위의 그리기 함수들이 실행될 때 읽는다)
-    const view = { mode: "integrated", level: LEVEL.base, labels: "parts", focus: "all", outline: true };
+    const view = { mode: "integrated", level: LEVEL.base, labels: "none", focus: "all", outline: true, layer: null };
     let data = null; // 마지막 정상 계산 결과
 
     const volumeText = (v) => v.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
@@ -426,13 +482,27 @@
       // 좁은 화면의 전체 보기에서는 장치가 작아 부품 이름이 겹치므로 장치 보기에서만 보인다.
       const crowded = view.focus === "all" && box.clientWidth < 520;
       $("view3d-crowded").hidden = !(crowded && view.labels === "parts");
-      for (const l of labels) l.show = !(crowded && l.set === "parts") && visibleGroup(l.group) && (l.set === "always" || l.set === view.labels || (l.set === "need" && outline.visible));
+      for (const l of labels) l.show = l.set === "layer" ? view.layer !== null : view.labels !== "layer" && !(crowded && l.set === "parts") && visibleGroup(l.group) && (l.set === "always" || l.set === view.labels || (l.set === "need" && outline.visible));
       for (const d of dimLines) d.line.visible = view.labels === "dims" && visibleGroup(d.group);
     }
 
+    const growBadge = document.createElement("div");
+    growBadge.id = "view3d-grow";
+    growBadge.hidden = true;
+    box.append(growBadge);
     function layout() {
       if (!data) return;
       setLevel(view.level);
+      // 분리형도 같은 장치라서, 기존 압력손실에 들어 있다고 보는 깊이로 그린다 [가정].
+      const layerDepth = view.layer !== null && view.mode === "separate" ? Calc.LAYER_DEFAULTS.layerDepth : view.layer;
+      const layerCut = setLayer(layerDepth, view.level);
+      $("view3d-layer").hidden = layerDepth === null;
+      if (layerDepth !== null) {
+        const text = `물층 ${num(layerDepth, layerDepth % 1 ? 1 : 0)} mm`;
+        layerLabel.node.textContent = text;
+        layerLabel.place.set(H * 0.3, -0.06, 0.45); // 물층을 가리지 않게 바로 아래에 둔다
+        $("view3d-layer").textContent = `${text}: 잘 보이도록 두께를 ${layerCut ? "내통에 닿기 직전까지" : LAYER_SCALE + "배로"} 과장해 그렸습니다. 위치와 모양은 가정입니다.`;
+      }
       const size = Dims3D.tankBox(data.tankVolume);
       tank.userData.set(size, L / 2, 0, 0);
       const need = Dims3D.tankBox(data.requiredVolume), short = Dims3D.isShort(data.tankVolume, data.requiredVolume);
@@ -454,6 +524,9 @@
       tankLabel.place.set(L / 2 - size.length * 0.3, -size.depth, size.width / 2);
       levelLabel.node.textContent = `수위 ${num(view.level * 1000, 0)} mm`;
       levelLabel.place.y = view.level;
+      const ratio = data.tankVolume / data.deviceTank; // 장치의 원래 수조와 비교한 배수
+      growBadge.hidden = separate.visible || !(ratio > 1.05);
+      if (!growBadge.hidden) growBadge.textContent = Mine.times(ratio);
       const speed = Dims3D.passageSpeed(data.flow, view.level);
       const state = Dims3D.speedState(speed);
       $("view3d-speed").textContent = !data.speedKnown ? "통로 풍속은 5번 형번만 계산합니다" : `통로 풍속 약 ${num(speed, 1)} m/s (허용 11~16 [문헌])`;
@@ -567,20 +640,128 @@
       draw();
     }
 
+    /* ----- 간단 화면: 물층만 눈에 띄게 하고 나머지는 흐리게 ----- */
+    const FADED = [[MAT.inner, 0.3], [MAT.vane, 0.28], [MAT.plate, 0.25], [MAT.sludge, 0.18], [MAT.water, 0.25], [surfaceMaterial, 0.25], [filmMaterial, 0.08]].map(([material, opacity]) => ({ material, opacity, before: { opacity: material.opacity, transparent: material.transparent, depthWrite: material.depthWrite } }));
+    const bigTank = () => data && Dims3D.tankBox(data.tankVolume).length >= 1.5 * L;
+    let kept = null; // 자세히 화면에서 보던 방식. 값은 모든 화면이 같은 것을 쓴다
+    function enterSimple(on) {
+      if (on === Boolean(kept)) return false;
+      if (on) {
+        const { mode, labels, focus, outline } = view;
+        kept = { mode, labels, focus, outline };
+        Object.assign(view, { mode: "integrated", labels: "layer", focus: bigTank() ? "all" : "body", outline: false });
+      } else {
+        Object.assign(view, kept);
+        kept = null;
+      }
+      for (const { material, opacity, before } of FADED) {
+        Object.assign(material, on ? { opacity, transparent: true, depthWrite: false } : before);
+        material.needsUpdate = true;
+      }
+      drops.visible = !on;
+      return true;
+    }
+
     /* ----- 계산 화면과 연결 ----- */
+    const setLayerDepth = (depth) => { if (depth !== null && depth !== view.layer && playing) glow.layer = 1; view.layer = depth; };
+    /* 바꾼 값에 해당하는 부품만 강조한다. 시점은 그대로 두어 다른 부품이 움직여 보이지 않게 한다. */
+    let seen = null; // 마지막으로 받은 입력
+    const AIR_KEYS = ["oxygenShare", "kla", "alpha", "doSaturation", "doOperating", "contactEfficiency"];
+    const NAMES = { layer: "물층", tank: "수조", need: "필요 반응조 부피", level: "수위", bubbles: "폭기 기포" };
+    function showChange(earlier, before, r) {
+      const now = r.input, changed = Object.keys(now).filter((k) => now[k] !== earlier.input[k] && !(Number.isNaN(now[k]) && Number.isNaN(earlier.input[k])));
+      if (!changed.length && earlier.level === r.drawing.level) return;
+      if (changed.length > 5) { // 프리셋처럼 한꺼번에 바뀐 경우
+        $("view3d-changed").textContent = "여러 값이 함께 바뀌었습니다.";
+        if (view.focus === "all") fit();
+        return;
+      }
+      const together = view.mode === "integrated", parts = [];
+      if (together && changed.includes("layerDepth") && view.layer !== null) parts.push("layer");
+      if (together && before.tankVolume !== data.tankVolume) parts.push("tank");
+      if (before.requiredVolume !== data.requiredVolume && (!together || outline.visible)) parts.push("need");
+      if (earlier.level !== r.drawing.level && r.drawing.level !== null) parts.push("level");
+      if (together && changed.some((k) => AIR_KEYS.includes(k))) parts.push("bubbles");
+      $("view3d-changed").textContent = parts.length ? "바뀐 부품: " + parts.map((p) => NAMES[p]).join(", ") : "이 값은 그림에 나타나지 않습니다.";
+      lightUp(parts);
+    }
+    // 전체 보기에서 수조가 그림 밖으로 나가면 알린다.
+    function checkFrame() {
+      let out = false;
+      if (data && view.focus === "all" && shown) {
+        camera.updateMatrixWorld();
+        const part = view.mode === "separate" ? sludgeTank : tank, size = part.children[0].scale;
+        for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) {
+          const p = v3(x * size.x, y * size.y, z * size.z).add(part.position).project(camera);
+          if (Math.abs(p.x) > 1 || Math.abs(p.y) > 1) out = true;
+        }
+      }
+      $("view3d-out-note").textContent = out ? '수조가 그림 밖으로 나갔습니다. "전체 보기"를 누르면 다 보입니다.' : "";
+    }
+
+    /* "필요한 만큼 맞추기": 수조가 눈에 보이게 천천히 커진다. 길이가 고르게 늘도록 세제곱근으로 바꾼다. */
+    let growth = null;
+    const GROW_MS = 1800;
+    addEventListener("tank-fit", ({ detail: { from, to } }) => {
+      if (!data) return;
+      if (view.mode !== "integrated") document.querySelector("[data-process=integrated]").click();
+      const start = growth ? growth.now : from;
+      growth = { from: start, to, now: start, began: null, smooth: !matchMedia("(prefers-reduced-motion: reduce)").matches };
+      data.tankVolume = Math.max(start, to); // 가장 큰 모습이 다 들어오는 거리에서 보여 준다
+      view.focus = "all";
+      layout();
+      fit(FRONT.clone());
+      data.tankVolume = start;
+      layout();
+      requestAnimationFrame(growStep);
+    });
+    function growStep(time) {
+      if (!growth) return;
+      growth.began ??= time;
+      const part = growth.smooth ? Math.min(1, (time - growth.began) / GROW_MS) : 1, ease = part * part * (3 - 2 * part);
+      const a = Math.cbrt(growth.from), b = Math.cbrt(growth.to);
+      growth.now = part === 1 ? growth.to : (a + (b - a) * ease) ** 3;
+      data.tankVolume = growth.now;
+      layout();
+      $("view3d-changed").textContent = "바뀐 부품: 수조";
+      if (part < 1) {
+        lightUp(["tank"]);
+        requestAnimationFrame(growStep);
+      } else {
+        const shrunk = growth.to < growth.from;
+        growth = null;
+        if (shrunk) { if (kept && !bigTank()) view.focus = "body"; fit(FRONT.clone()); }
+      }
+      checkFrame();
+      draw();
+    }
+
     function receive() {
+      const s = globalThis.SimpleState, turned = enterSimple(Boolean(s && s.active));
       const r = globalThis.SimResult;
       $("view3d-stale").hidden = !r || r.ok;
-      if (!r || !r.ok) return; // 입력이 틀리면 마지막 정상 그림을 남기고 알린다
-      const before = data;
-      data = { flow: r.input.flow, tankVolume: r.input.tankVolume, requiredVolume: r.values.requiredVolume, oxygenShare: r.values.oxygenShare, speedKnown: r.drawing.speedKnown };
+      if (!r || !r.ok) { if (turned) { layout(); draw(); } return; } // 입력이 틀리면 마지막 정상 그림을 남기고 알린다
+      const before = data, earlier = seen;
+      seen = { input: r.input, level: r.drawing.level };
+      data = { flow: r.input.flow, tankVolume: r.input.tankVolume, requiredVolume: r.values.requiredVolume, oxygenShare: r.values.oxygenShare, speedKnown: r.drawing.speedKnown, deviceTank: Mine.deviceTank(r.input) };
       if (r.drawing.level !== null) {
         view.level = r.drawing.level;
         $("view3d-level").value = view.level * 1000;
         $("view3d-level-value").textContent = num(view.level * 1000, 0) + " mm";
       }
+      setLayerDepth(r.input.shareMode === "kla" && r.input.klaVolumeMode === "contactVolume" ? r.input.layerDepth : null);
+      if (growth) data.tankVolume = growth.now;
       layout();
-      if (view.focus === "all" && (!before || before.tankVolume !== data.tankVolume || before.requiredVolume !== data.requiredVolume)) fit();
+      if (turned) {
+        if (kept) view.focus = bigTank() ? "all" : "body";
+        fit(FRONT.clone());
+      } else if (kept && !growth && view.focus !== (bigTank() ? "all" : "body")) { // 수조가 되돌아온 경우
+        view.focus = bigTank() ? "all" : "body";
+        fit(FRONT.clone());
+      } else if (growth) { /* 크기가 바뀌는 동안에는 growStep이 그린다 */ }
+      else if (!before || !earlier) { if (view.focus === "all") fit(); }
+      else showChange(earlier, before, r);
+      checkFrame();
       draw();
     }
 
@@ -611,13 +792,14 @@
     $("view3d-in").addEventListener("click", () => zoom(0.8));
     $("view3d-out").addEventListener("click", () => zoom(1.25));
 
-    controls.addEventListener("change", draw);
+    controls.addEventListener("change", () => { draw(); checkFrame(); });
     // 그래픽 장치가 끊기면 멈춘 그림 대신 안내를 보인다.
     renderer.domElement.addEventListener("webglcontextlost", () => fail("3D 연결 끊김"));
     $("view3d-fail").hidden = true;
     $("view3d").hidden = false;
     camera.position.copy(FRONT);
     addEventListener("sim-result", receive);
+    addEventListener("simple-change", receive);
     receive();
     new ResizeObserver(resize).observe(box);
     resize();
@@ -625,13 +807,16 @@
     /* ----- 결론 화면용 정지 그림 두 장 ----- */
     // 분리형과 일체형을 같은 각도와 거리로 그려 이미지로 돌려주고, 보던 화면은 원래대로 되돌린다.
     function snapshot({ flow, volume, oxygenShare, level }, width = 800, height = 500) {
-      if ($("view3d").hidden || !shown || !data) return null;
+      if ($("view3d").hidden || !data) return null;
+      const back = shown || { width, height }; // 아직 화면에 보인 적이 없으면 처음 보일 때 크기를 다시 맞춘다
       const saved = { view: { ...view }, data, position: camera.position.clone(), target: controls.target.clone(), aspect: camera.aspect };
       const setCamera = (aspect) => { camera.aspect = aspect; camera.updateProjectionMatrix(); };
       const images = {};
+      for (const k of Object.keys(glow)) glow[k] = 0; // 강조가 남은 채로 찍히지 않게 한다
+      fadeGlow(0);
       try {
         data = { flow, tankVolume: volume, requiredVolume: volume, oxygenShare, speedKnown: true };
-        Object.assign(view, { labels: "none", focus: "all", outline: false, level: level ?? LEVEL.base });
+        Object.assign(view, { labels: "none", focus: "all", outline: false, layer: null, level: level ?? LEVEL.base });
         renderer.setSize(width, height);
         setCamera(width / height);
         const shots = ["separate", "integrated"].map((mode) => {
@@ -654,7 +839,7 @@
       } finally {
         Object.assign(view, saved.view);
         data = saved.data;
-        renderer.setSize(shown.width, shown.height);
+        renderer.setSize(back.width, back.height);
         setCamera(saved.aspect);
         layout();
         controls.target.copy(saved.target);
@@ -672,7 +857,7 @@
         scene.updateMatrixWorld(true);
         const size = (o) => o.scale.toArray();
         return { mode: view.mode, tank: size(tank.children[0]), sludge: size(sludgeTank.children[0]), outline: outline.visible ? size(outline) : null,
-          bubbles: bubbles[view.mode].geometry.drawRange.count, frames, playing,
+          bubbles: bubbles[view.mode].geometry.drawRange.count, frames, playing, layer: layerGroup.visible ? { depth: view.layer, height: layerHeight } : null, simple: Boolean(kept), glow: { ...glow }, camera: camera.position.toArray(), changed: $("view3d-changed").textContent,
           // 나선 통로의 가스가 물이나 벽 속으로 들어가지 않는지
           gasOutside: gasParticles.filter((p) => p.stage === "helix" && (p.pos.y < view.level - 1e-6 || Math.hypot(p.pos.y - R, p.pos.z) > R || Math.hypot(p.pos.y - R, p.pos.z) < S.innerRadius)).length,
           stages: ["in", "helix", "dry"].map((s) => gasParticles.filter((p) => p.stage === s).length), gas: gasParticles.map((p) => p.pos.x + p.pos.y + p.pos.z).slice(0, 5),

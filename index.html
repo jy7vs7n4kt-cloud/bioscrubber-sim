@@ -7,31 +7,129 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="mine" aria-label="지금 내 값" hidden>
+  <p id="mine-now"><b id="mine-label">지금 내 값:</b> <span id="mine-first" aria-live="polite"></span></p>
+  <details id="mine-more" hidden><summary></summary><ul></ul></details>
+  <button type="button" id="mine-reset" hidden>기준값으로 되돌리기</button>
+  <div id="words" role="group" aria-label="용어" hidden><button type="button" data-words="plain" aria-pressed="true">쉬운 말</button><button type="button" data-words="pro" aria-pressed="false">전공자</button></div>
+</div>
 <header>
   <h1>일체형 세정집진기 전력 절감 판정</h1>
   <p>유수식 세정집진기에 활성슬러지를 합친 일체형이, 별도 폭기조를 둔 기존 구성보다 전기를 덜 쓰는지 봅니다. 대상 장치는 수평형 나선 가이드 베인 세정집진기입니다.</p>
 </header>
 
-<p id="load-error" class="card">화면을 시작하지 못했습니다. calc.js, judge.js, device.js, app.js, style.css가 index.html과 같은 폴더에 있는지 확인하세요.</p>
+<p id="load-error" class="card">화면을 시작하지 못했습니다. calc.js, judge.js, device.js, simple.js, plain.js, mine.js, steps.js, app.js, style.css가 index.html과 같은 폴더에 있는지 확인하세요.</p>
 
 <nav id="screens" class="bar3d" aria-label="화면" hidden>
-  <button type="button" data-screen="calc" aria-pressed="true">계산 화면</button>
-  <button type="button" data-screen="conclusion" aria-pressed="false">결론 화면</button>
+  <button type="button" data-screen="simple" aria-pressed="false" hidden>간단히</button>
+  <button type="button" data-screen="steps" aria-pressed="false" hidden>계산 과정</button>
+  <button type="button" data-screen="calc" aria-pressed="true">자세히</button>
+  <button type="button" data-screen="conclusion" aria-pressed="false" hidden>결론 화면</button>
 </nav>
 
-<div id="mini" aria-hidden="true"></div>
+<main id="simple" hidden>
+  <section id="s-error" class="card slide" role="alert" hidden>
+    <h2>입력을 확인해 주세요</h2>
+    <p class="s-lead">"자세히" 화면에 비었거나 범위를 벗어난 값이 있습니다. 고치거나 "기준값으로 되돌리기"를 누르세요.</p>
+  </section>
+  <section class="card slide" data-slide aria-labelledby="s-title">
+    <h2 id="s-title" tabindex="-1" data-pro="세정집진기와 활성슬러지조를 합치면, 전력을 얼마나 줄일까?">먼지 씻는 장치와 물 정화 수조를 합치면, 전기를 얼마나 아낄까?</h2>
+    <div class="s-compare">
+      <div class="s-name">기대<small data-pro="폭기 전력을 전부 대체하면">공기 넣는 전기를 다 아끼면</small></div>
+      <div class="s-track"><div id="s-hope-bar"></div></div>
+      <div class="s-value"><strong id="s-hope"></strong><span id="s-hope-money"></span></div>
+      <div class="s-name">실제 계산<small id="s-actual-basis"></small></div>
+      <div class="s-track"><div id="s-actual-bar"></div></div>
+      <div class="s-value"><strong id="s-actual"></strong><span id="s-actual-money"></span></div>
+    </div>
+    <details class="why"><summary aria-label="이 숫자의 뜻">?</summary><div><p>세정집진기와 활성슬러지조를 따로 두면 분리형, 합치면 일체형입니다.</p><p><b>폭기 전력은</b> 미생물에게 산소를 주려고 물에 공기를 불어 넣는 데 드는 전기입니다. 분리형 전체 전력의 <span id="s-hope-detail"></span>이고, 나머지는 팬이 씁니다.</p><p><b>실제 계산</b>은 산소전달계수(KLa)를 지금 내 값으로 계산한 결과입니다. <span id="s-actual-detail"></span></p></div></details>
+  </section>
+
+  <section class="card slide" data-slide aria-labelledby="s-title2" hidden>
+    <h2 id="s-title2" tabindex="-1">물층을 직접 올려 보세요</h2>
+    <div class="s-try">
+      <div>
+        <div class="s-head"><label for="s-depth">물층 깊이</label><strong id="s-depth-value"></strong></div>
+        <div class="spotted"><div id="s-spots" class="spots" aria-hidden="true"><i class="dot"></i></div><input type="range" id="s-depth" step="1"></div>
+        <div class="s-marks"><span id="s-even"></span></div>
+        <p id="s-no-layer" class="note strong" hidden data-pro="지금은 물층 통과 방식이 아니라 물층 깊이를 쓰지 않습니다. '계산 과정'의 ③에서 바꿀 수 있습니다.">지금은 공기가 물층을 지나지 않는 방식이라 물층 깊이를 쓰지 않습니다. "계산 과정"의 ③에서 바꿀 수 있습니다.</p>
+        <div id="s-best" class="best"><button type="button" data-best>가장 효율적인 값으로</button><p class="spot-note"><i class="spot-key dot"></i><span id="s-best-note"></span></p></div>
+        <ul class="legend g-legend"><li><i class="key g-key-now"></i>일체형</li><li><i class="key g-key-base"></i>분리형 (기준선)</li></ul>
+        <div id="s-bars" class="g-bars"></div>
+        <p id="s-net" aria-live="polite"></p>
+        <p id="s-warn" class="warn3d"></p>
+        <details class="why"><summary aria-label="막대의 뜻">?</summary><div><p><b>초록 점</b>은 전기를 가장 많이 아끼는 깊이입니다. 기존 장치에 물층 32 mm가 이미 들어 있다는 가정 때문에 그보다 깊으면 팬이 더 힘들어집니다.</p><p><b>팬:</b> 물층이 깊어지면 물 무게만큼 팬이 더 이겨야 합니다. 지금 <span id="s-pressure"></span>. 기존 압력손실 800 Pa에 물층 32 mm가 이미 들어 있다고 봅니다 [가정].</p><p><b>폭기 전력은</b> 물층에서 산소가 더 녹은 만큼 줄어듭니다.</p><p><b>분리형</b>은 세정집진기와 활성슬러지조를 따로 둔 지금 방식입니다.</p></div></details>
+      </div>
+      <div id="s-3d"></div>
+    </div>
+  </section>
+
+  <section class="card slide" data-slide aria-labelledby="s-title3" hidden>
+    <h2 id="s-title3" tabindex="-1">결론</h2>
+    <p class="s-lead" data-pro="전력 절감을 목적으로 두 공정을 일체화하는 경우입니다.">전기를 아끼려고 두 장치를 합치는 경우입니다.</p>
+    <div class="s-try"><div data-verdict class="verdict"></div><div id="s-3d-end"></div></div>
+    <details class="why"><summary aria-label="결론의 근거">?</summary><div><p><b>1년 전기요금</b>은 전체 전력(팬 + 폭기)의 차이입니다. 기준값은 물층 32 mm가 장치에 이미 있다고 본 유리한 경우입니다. <b>물층을 새로 만들면</b>은 물 무게(32 mm면 약 314 Pa)를 팬이 모두 이겨야 하는 경우입니다.</p><p><b>슬러지 막힘</b>은 팀이 결론의 이유로 든 것이며, 이 시뮬레이터가 계산한 결과가 아닙니다.</p><p><b data-pro="반응조 부피">수조 크기</b>는 용적부하 기준값 0.8 kg BOD/m³/일로 계산한 필요 반응조 부피입니다.</p><p>전기만 비교했습니다. 설치 면적, 공사비, 악취 처리 성능은 계산하지 않았습니다.</p></div></details>
+  </section>
+
+  <nav class="s-nav" aria-label="장 넘기기">
+    <button type="button" id="s-prev">이전</button>
+    <span id="s-count" aria-live="polite"></span>
+    <button type="button" id="s-next" class="main">다음</button>
+  </nav>
+  <div class="s-foot"><span data-pro="물층 통과는 팀의 가정이며, 실험값이 아닙니다.">공기가 물층을 지난다는 것은 팀의 가정이며, 실험값이 아닙니다.</span>
+    <details class="why"><summary aria-label="팀의 가정에 대한 설명">?</summary><div><p>"물층 통과"는 문헌으로 확인된 구조가 아니라 팀의 가정입니다. 장치 자료에서 가스는 내통 바닥과 수면 사이를 지납니다. 수면 접촉의 절감률은 최대 0.3%로 더 작습니다. 두 경우의 비교는 "자세히" 화면에 있습니다.</p></div></details>
+  </div>
+</main>
+
+<main id="steps" hidden>
+  <div data-compare class="card compare" hidden></div>
+  <section id="p-error" class="card" role="alert" hidden>
+    <h2>입력을 확인해 주세요</h2>
+    <ul></ul>
+  </section>
+  <div id="p-body">
+    <p class="p-lead">숫자를 위에서부터 차례로 계산기에 누르면 같은 결과가 나옵니다. 적힌 결과는 반올림한 값이라 마지막 자리가 조금 다를 수 있습니다.</p>
+    <div class="p-slot fan"></div><div class="p-in fan" data-for="fan"></div>
+    <div class="p-slot aeration"></div><div class="p-in aeration" data-for="aeration"></div>
+    <div class="p-slot contact"></div><div class="p-in contact" data-for="contact"></div>
+    <section id="p-final" class="card" aria-live="polite"></section>
+    <section id="p-why" class="card">
+      <h2>왜 이만큼일까?</h2>
+      <ul id="p-summary"></ul>
+      <p id="p-product"></p>
+    </section>
+    <div class="p-in final" data-for="final"></div>
+    <div class="p-in other" data-for="other"></div>
+    <div class="p-in top" data-for="top"></div>
+  </div>
+</main>
+
 <p id="scenario" role="status" hidden><strong>가정 시나리오</strong> 효율은 이 장치에서 측정된 값이 아님</p>
+<div id="mini" aria-live="polite"></div>
 
 <main id="app" hidden>
   <section class="card inputs" aria-label="입력">
+    <div id="fields"></div>
+    <div id="site-box">
     <div class="presets" role="group" aria-label="프리셋">
       <button type="button" data-preset="default">기본값</button>
       <button type="button" data-preset="flow10000">10,000 m³/h</button>
       <button type="button" data-preset="feedFactory">사료공장 악취 (환산)</button>
       <button type="button" data-preset="dusty">분진 많은 경우 (2,000 mg/m³, 가정)</button>
     </div>
-    <p class="note">누르면 모든 입력이 그 프리셋의 값으로 바뀝니다.</p>
-    <div id="fields"></div>
+      <p class="note">누르면 모든 입력이 그 조건의 값으로 바뀝니다.</p>
+      <div id="key-box">
+        <ul class="legend field-key" aria-label="입력칸 색">
+          <li><i class="key lit"></i>자료에서 온 값</li>
+          <li><i class="key asm"></i>팀이 정한 가정</li>
+        </ul>
+        <p class="note">"보통은 안 바꿈"이라고 적힌 값의 색입니다. 필요하면 바꿀 수 있습니다.</p>
+      </div>
+    </div>
+    <div id="best" class="best">
+      <button type="button" data-best>가장 효율적인 값으로</button>
+      <p id="best-note"></p>
+    </div>
   </section>
 
   <div class="output">
@@ -41,35 +139,59 @@
     </section>
 
     <div id="results">
-      <section id="paths" class="card" aria-labelledby="paths-title" hidden>
-        <h2 id="paths-title">접촉 방식에 따른 결과 비교</h2>
-        <div class="scroll"><table id="paths-table"></table></div>
-        <p class="note strong">"물층 통과"는 문헌으로 확인된 구조가 아니라 팀의 가정입니다. 장치 자료에서 가스는 내통 바닥과 수면 사이를 지납니다.</p>
-        <p class="note" id="paths-note"></p>
-      </section>
-      <section class="card" aria-label="판정 결과">
-        <div id="verdict" aria-live="polite">
-          <span id="verdict-icon" aria-hidden="true"></span>
-          <div>
-            <strong id="verdict-label"></strong>
-            <span id="verdict-rule"></span>
-          </div>
-        </div>
-        <div id="range" role="status" hidden><strong>⚠ 이 조합은 장치의 운전 범위를 벗어남</strong><ul></ul></div>
-        <p id="layer-warn" class="note strong" role="status" hidden></p>
+      <div id="range" role="status" hidden><strong>⚠ 이 조합은 장치의 운전 범위를 벗어남</strong><ul></ul></div>
+      <p id="layer-warn" class="note strong" role="status" hidden></p>
+      <p id="paths-line"><span data-pro="물층 통과는 문헌으로 확인된 구조가 아니라 팀의 가정입니다.">공기가 물층을 지나는 것은 논문으로 확인된 구조가 아니라 팀의 가정입니다.</span> <span id="paths-max"></span></p>
+      <nav id="tabs" class="bar3d" aria-label="결과">
+        <button type="button" data-tab="power" aria-pressed="true">분리형과 비교</button>
+        <button type="button" data-tab="view3d" aria-pressed="false">3D 그림</button>
+        <button type="button" data-tab="map" aria-pressed="false" data-pro="판정 지도">어디까지 괜찮나</button>
+        <button type="button" data-tab="tank" aria-pressed="false" data-pro="반응조 부피">수조 크기</button>
+        <button type="button" data-tab="paths" aria-pressed="false" hidden data-pro="접촉 방식">만나는 방식</button>
+      </nav>
+
+      <div data-panel="power" class="card">
+        <h2 data-pro="분리형과 비교한 소비전력">분리형과 비교한 전기 사용량</h2>
+        <ul class="legend g-legend"><li><i class="key g-key-now"></i>일체형</li><li><i class="key g-key-base"></i>분리형 (기준선)</li></ul>
+        <div id="bars" class="g-bars"></div>
+        <p id="base-note" class="note" hidden></p>
+        <p id="money"></p>
+        <ul id="basis-notes" class="basis-notes"></ul>
+        <details class="why"><summary>자세히</summary><div>
+<p>판정 기준: <span id="verdict-rule"></span>. 일체형의 폭기 전력은 모자란 산소만 채우는 보조 폭기입니다.</p>
         <dl class="figures">
           <div><dt>순절감 전력</dt><dd id="net"></dd></div>
           <div><dt>절감률</dt><dd id="rate"></dd></div>
           <div><dt>연간 전기요금 차이</dt><dd id="annual"></dd></div>
         </dl>
+        <div class="scroll"><table id="bar-table"></table></div>
+</div></details>
+      </div>
+
+      <div data-panel="map" class="card" hidden>
+        <h2 data-pro="산소 공급과 추가 압력손실에 따른 판정">어디까지 괜찮을까?</h2>
+        <ul class="legend">
+          <li><i class="key green"></i>절감</li>
+          <li><i class="key yellow"></i>손익분기 근처</li>
+          <li><i class="key red"></i>손실</li>
+          <li><i class="key line"></i>손익분기선</li>
+          <li><i class="key dot"></i>현재 위치</li>
+          <li id="hatch-key"><i class="key hatch"></i>운전 범위 밖</li>
+        </ul>
+        <div id="heatmap"></div>
+        <details class="why"><summary>자세히</summary><div>
+<h2 id="heat-title"></h2>
+        <p class="note" id="heat-note"></p>
+        <details>
+          <summary>손익분기와 총소비전력을 표로 보기</summary>
+          <div class="scroll"><table id="heat-table"></table></div>
+        </details>
         <h2>손익분기 추가 압력손실</h2>
         <dl class="figures two">
           <div><dt>분담률 100%, 추가 펌프 0일 때 (최대 허용치)</dt><dd id="be-max"></dd></div>
           <div class="minor"><dt id="be-now-label"></dt><dd id="be-now"></dd></div>
         </dl>
-      </section>
-
-      <section id="kla" class="card" aria-label="KLa로 계산한 산소 분담률" hidden>
+      <section id="kla" aria-label="KLa로 계산한 산소 분담률" hidden>
         <h2>KLa로 계산한 산소 분담률</h2>
         <dl class="figures">
           <div><dt>산소전달량</dt><dd id="kla-transfer"></dd></div>
@@ -85,8 +207,7 @@
         </dl>
         <p class="note" id="kla-basis"></p>
       </section>
-
-      <section id="pressure" class="card" aria-label="압력손실 연동으로 계산한 산소 분담률" hidden>
+      <section id="pressure" aria-label="압력손실 연동으로 계산한 산소 분담률" hidden>
         <h2>압력손실 연동 (가정 시나리오)</h2>
         <p class="note strong">효율은 이 장치에서 측정된 값이 아님</p>
         <dl class="figures">
@@ -101,44 +222,33 @@
         <p class="note">추가 압력손실이 늘면 팬 전력과 산소전달량이 함께 늘어납니다. 분담률이 100%가 된 뒤에는 압력을 더 써도 폭기 전력이 줄지 않습니다. 환산한 KLa가 Zhang 2019의 43.3보다 훨씬 크면 현실에서 어려운 효율일 수 있습니다.</p>
         <p class="note">기존 압력손실에서 이미 일어나는 산소전달은 넣지 않았습니다. 이유는 아래 주요 가정에 있습니다.</p>
       </section>
+</div></details>
+      </div>
 
-      <section id="tank" class="card" aria-label="수조 부피 확인">
-        <p id="tank-title"></p>
-        <dl class="figures">
-          <div><dt>필요 반응조 부피</dt><dd id="tank-need"></dd></div>
-          <div><dt>현재 수조 부피</dt><dd id="tank-now"></dd></div>
-          <div><dt>용적부하 / 기준값</dt><dd id="tank-load"></dd></div>
+      <div data-panel="tank" id="tank" class="card" hidden>
+        <h2 id="tank-title"></h2>
+        <dl class="figures two">
+          <div><dt data-pro="필요 반응조 부피">필요한 수조 크기</dt><dd id="tank-need"></dd></div>
+          <div><dt data-pro="현재 수조 부피">지금 수조 크기</dt><dd id="tank-now"></dd></div>
         </dl>
-        <p class="note">위의 색 판정과 별개입니다. 전기가 절감돼도 수조가 부족할 수 있습니다.</p>
-      </section>
+        <div data-tankfit class="tankfit"></div>
+        <p class="note" data-pro="전력이 절감돼도 반응조 부피가 부족할 수 있습니다. 위의 판정과는 별개입니다.">전기가 절감돼도 수조가 부족할 수 있습니다. 위의 판정과는 별개입니다.</p>
+        <details class="why"><summary>자세히</summary><div>
+<p>필요 반응조 부피는 하루에 들어오는 BOD를 용적부하 기준값으로 나눈 값입니다. 분리형의 활성슬러지조도 같은 식으로 계산하므로, 필요한 만큼 맞추면 두 크기는 같아집니다. 배수는 장치의 원래 보유 수량과 비교한 것입니다.</p><dl class="figures two"><div><dt>용적부하 / 기준값</dt><dd id="tank-load"></dd></div></dl>
+</div></details>
+      </div>
 
-      <section class="card" aria-label="전력 분해">
-        <h2>전력 분해 (kW)</h2>
-        <ul class="legend" id="bar-legend"></ul>
-        <div id="bars"></div>
-        <div class="scroll"><table id="bar-table"></table></div>
+      <div data-panel="paths" class="card" hidden>
+      <section id="paths" aria-labelledby="paths-title" hidden>
+        <h2 id="paths-title" data-pro="가스와 물의 접촉 방식에 따른 차이">공기와 물이 만나는 방식에 따른 차이</h2>
+        <div class="scroll"><table id="paths-table"></table></div>
+        <details class="why"><summary>자세히</summary><div><p>장치 자료에서 가스는 내통 바닥과 수면 사이를 지납니다.</p><p id="paths-note"></p></div></details>
       </section>
-
-      <section class="card" aria-labelledby="heat-title">
-        <h2 id="heat-title"></h2>
-        <ul class="legend">
-          <li><i class="key green"></i>절감</li>
-          <li><i class="key yellow"></i>손익분기 근처</li>
-          <li><i class="key red"></i>손실</li>
-          <li><i class="key line"></i>손익분기선</li>
-          <li><i class="key dot"></i>현재 위치</li>
-          <li id="hatch-key"><i class="key hatch"></i>운전 범위 밖</li>
-        </ul>
-        <div id="heatmap"></div>
-        <p class="note" id="heat-note"></p>
-        <details>
-          <summary>손익분기와 총소비전력을 표로 보기</summary>
-          <div class="scroll"><table id="heat-table"></table></div>
-        </details>
-      </section>
+      </div>
     </div>
 
-    <section class="card" aria-labelledby="view3d-title">
+    <div data-panel="view3d" hidden>
+    <section id="view3d-card" class="card" aria-labelledby="view3d-title">
       <h2 id="view3d-title">3D 공정 개념도</h2>
       <p class="disclaimer-3d">개념도이며 유동 해석(CFD) 결과가 아님</p>
       <p id="view3d-fail">3D 그림을 표시할 수 없습니다. 계산과 판정 결과는 그대로 쓸 수 있습니다.</p>
@@ -146,8 +256,7 @@
         <div class="bar3d process" role="group" aria-label="공정">
           <button type="button" data-process="separate" aria-pressed="false">기존 분리형</button>
           <button type="button" data-process="integrated" aria-pressed="true">제안 일체형</button>
-        </div>
-        <div class="bar3d">
+          <i class="gap"></i>
           <button type="button" id="view3d-all">전체 보기</button>
           <button type="button" id="view3d-inside">장치 보기</button>
           <button type="button" id="view3d-in" aria-label="확대">＋</button>
@@ -155,27 +264,33 @@
           <button type="button" id="view3d-play">정지</button>
         </div>
         <div id="view3d-canvas" role="img" aria-label="세정집진장치의 3D 개념도. 치수는 아래 치수표에 있습니다."></div>
+        <div data-tankfit class="tankfit"></div>
+        <p id="view3d-changed" aria-live="polite"></p>
+        <p id="view3d-layer" hidden></p>
+        <p id="view3d-out-note" class="warn3d"></p>
         <p id="view3d-crowded" class="note" hidden>부품 이름은 "장치 보기"를 누르면 보입니다.</p>
-        <p id="view3d-air"></p>
         <p id="view3d-stale" class="note" hidden>입력에 오류가 있어 마지막 정상 값으로 그린 그림입니다.</p>
+        <p id="view3d-notes" class="warn3d" aria-live="polite"></p>
+        <details class="why"><summary>자세히</summary><div>
+        <p id="view3d-air"></p>
         <div class="bar3d">
           <span role="radiogroup" aria-label="이름표">
-            <label><input type="radio" name="view3d-labels" value="parts" checked>부품 이름</label>
+            <label><input type="radio" name="view3d-labels" value="parts">부품 이름</label>
             <label><input type="radio" name="view3d-labels" value="dims">치수 (mm)</label>
-            <label><input type="radio" name="view3d-labels" value="none">숨기기</label>
+            <label><input type="radio" name="view3d-labels" value="none" checked>숨기기</label>
           </span>
           <label><input type="checkbox" id="view3d-outline" checked>필요 부피 윤곽선</label>
           <small id="view3d-outline-note"></small>
         </div>
         <div class="bar3d level3d">
-          <label for="view3d-level">수위</label>
+          <label for="view3d-level" data-pro="수위">통 안의 물 높이</label>
           <input type="range" id="view3d-level" min="80" max="140" step="1" value="126">
           <strong id="view3d-level-value">126 mm</strong>
           <span id="view3d-speed"></span>
         </div>
-        <p id="view3d-notes" class="warn3d" aria-live="polite"></p>
-        <p class="note">보라색은 배기가스, 파란 점은 수면 충돌로 튄 물방울, 파란 물결은 수막, 흰 점은 폭기 기포입니다. 움직임은 경로를 보여 주려고 그린 것으로 실제보다 느리고, 크기와 개수는 실제 값이 아닙니다.</p>
+        <p class="note">보라색은 배기가스, 주황 테두리의 밝은 파란색은 물층(팀의 가정), 파란 점은 수면 충돌로 튄 물방울, 파란 물결은 수막, 흰 점은 폭기 기포입니다. 움직임은 경로를 보여 주려고 그린 것으로 실제보다 느리고, 크기와 개수는 실제 값이 아닙니다.</p>
         <p class="note">끌면 돌아가고, 그림을 한 번 누른 뒤 휠을 굴리면 확대됩니다. 수위는 그림과 통로 풍속 경고에만 쓰며 전력 계산에는 영향을 주지 않습니다. 치수선은 문헌이 실선, 계산이 긴 점선, 가정이 짧은 점선입니다.</p>
+        </div></details>
       </div>
       <details id="dims" hidden>
         <summary>치수와 근거 보기</summary>
@@ -183,6 +298,7 @@
         <div class="scroll"><table id="dims-table"></table></div>
       </details>
     </section>
+    </div>
   </div>
 
   <div id="conclusion" hidden>
@@ -192,10 +308,20 @@
       <ul></ul>
     </section>
     <div id="c-body">
+      <section class="card" aria-labelledby="c-title0">
+        <h2 id="c-title0">결론</h2>
+        <p class="s-lead" data-pro="전력 절감을 목적으로 두 공정을 일체화하는 경우입니다.">전기를 아끼려고 두 장치를 합치는 경우입니다.</p>
+        <div data-compare class="compare" hidden></div>
+        <div class="s-try"><div data-verdict class="verdict"></div><div id="c-3d"></div></div>
+        <p class="note strong">"물층 통과"는 문헌으로 확인된 구조가 아니라 팀의 가정입니다. 개념 수준의 계산이며 실험값이 아닙니다.</p>
+      </section>
+      <details id="c-fixed">
+      <summary>고정 조건의 비교표 보기 <small>물층 32 mm, 추가 압력 0으로 고정해 "내가 바꾼 값"과 숫자가 다를 수 있습니다</small></summary>
+      <div class="c-fixed">
       <p id="c-range" role="status" hidden><strong>⚠ 이 조합은 장치의 운전 범위를 벗어남</strong></p>
       <section class="card" aria-labelledby="c-title1">
         <h2 id="c-title1">1. 분리형과 조건을 맞춘 일체형</h2>
-        <p class="note">일체형의 조건: 수조 = 필요 반응조 부피, 추가 압력손실 0 Pa, 추가 펌프 0 kW [가정]. 추가 압력손실이 0인 것은 두 공정의 세정집진장치가 같다고 보기 때문입니다. "일체형 조건"과 수조 부피 입력은 이 화면에 쓰지 않습니다.</p>
+        <p class="note">일체형의 조건: 수조 = 필요 반응조 부피, 추가 압력손실 0 Pa, 추가 펌프 0 kW [가정]. 추가 압력손실이 0인 것은 두 공정의 세정집진장치가 같다고 보기 때문입니다. 왼쪽의 입력칸은 이 비교에 쓰지 않습니다.</p>
         <div id="c-shots">
           <figure><img id="c-img-separate" alt="분리형의 3D 개념도"><figcaption id="c-cap-separate"></figcaption></figure>
           <figure><img id="c-img-integrated" alt="조건을 맞춘 일체형의 3D 개념도"><figcaption id="c-cap-integrated"></figcaption></figure>
@@ -227,8 +353,10 @@
         <div class="scroll"><table id="c-dense"></table></div>
         <p class="note">2,000 mg/m³는 분진이 많은 경우를 보려고 정한 값이며 배가스에서 잰 값이 아닙니다 [가정]. 이때의 환산계수 0.5는 곡물 분진 성분으로 계산한 값입니다(범위 0.28~0.72).</p>
       </section>
+      </div>
+      </details>
       <section class="card" aria-labelledby="c-title4">
-        <h2 id="c-title4">5. 계산하지 않은 것</h2>
+        <h2 id="c-title4">계산하지 않은 것</h2>
         <p class="c-open">분진과 슬러지가 한 수조에 섞여 생기는 막힘은 이번에 계산하지 않았으며, 확인이 필요합니다.</p>
         <p class="c-open">기존 공정의 세정수도 같은 접촉으로 산소를 얻지만 계산에 넣지 않았습니다.</p>
       </section>
@@ -238,6 +366,7 @@
 
 <footer class="card">
   <p class="disclaimer">개념 수준의 계산이며 실험값이 아님</p>
+  <details><summary>주요 가정과 계산 조건 보기</summary>
   <h2>주요 가정</h2>
   <ul>
     <li>산소요구량은 포집된 유기물 1 kg당 0.8 kg O₂로 봅니다 [가정]. "분진 많은 경우"는 곡물 분진 성분으로 계산한 0.5를 씁니다.</li>
@@ -247,7 +376,7 @@
     <li>포집률 0.90은 분진 집진효율 가정값입니다. 가스상 유기물이 덜 잡히면 일체형의 이득도 작아집니다.</li>
     <li>일체형의 폭기 전력은 기액접촉으로 부족한 산소를 채우는 "보조 폭기"입니다.</li>
     <li>가스가 가이드 베인을 지나 물층을 통과한다는 것은 문헌으로 확인된 구조가 아니라 팀의 가정입니다 [가정]. 장치 자료에서 가스는 내통 바닥과 수면 사이를 지납니다. 그래서 수면 접촉과 물층 통과의 결과를 항상 함께 보여 줍니다.</li>
-    <li>추가 압력손실은 0 Pa에서 시작합니다. 기존 공정과 일체형의 세정집진장치가 같아 압력손실도 같다고 보기 때문입니다 [가정]. 일체형의 저항이 늘어난다면 입력칸에 넣어 확인할 수 있습니다.</li>
+    <li>추가 압력손실은 0 Pa에서 시작합니다. 기존 공정과 일체형의 세정집진장치가 같아 압력손실도 같다고 보기 때문입니다 [가정]. 물층을 32 mm보다 깊게 하면 늘어난 물 무게(1 mm에 9.81 Pa)를 자동으로 더합니다. 기존 압력손실 800 Pa에 물층 32 mm가 이미 들어 있다고 본 것입니다 [가정].</li>
     <li>물층 통과의 KLa는 Voinov 2013의 값이며, 고리형 날개, 지름 300 mm, 깨끗한 물 조건입니다. 나선형 날개에서 KLa를 직접 잰 문헌은 없습니다.</li>
     <li>물층 32 mm의 정수두는 약 314 Pa입니다. 32 mm는 Voinov 2013의 층 높이 40 mm(가스 포함)를 물만의 깊이로 바꾼 값입니다 [가정]. 정수두만으로 따져도 압력손실 620~980 Pa에 맞는 물층은 63~100 mm보다 얕습니다. 비교: 물층을 통과하는 다른 구조의 장치(Lee 2008, 1086쪽)에서 잰 압력손실은 110~120 mmH₂O(약 1,080~1,180 Pa)로, 이 장치의 저항 상한 약 981 Pa보다 큽니다.</li>
     <li>물층 통과의 접촉용적은 물층이 장치를 위에서 본 넓이를 전부 덮는다고 본 최댓값입니다. 기존 공정의 세정수도 같은 접촉으로 산소를 얻지만 계산에 넣지 않았습니다.</li>
@@ -268,6 +397,7 @@
     <li>암모니아 질산화에 드는 산소는 들어 있지 않습니다.</li>
   </ul>
   <p class="note">[문헌]은 자료에 있는 값, [가정]은 직접 정한 값입니다. 슬라이더로 바꾼 값은 [가정]으로 표시됩니다. 자세한 출처는 docs/상수_출처표.md에 있습니다.</p>
+  </details>
 </footer>
 
 <div id="tooltip" hidden></div>
@@ -275,12 +405,25 @@
 <script src="judge.js"></script>
 <script src="dims3d.js"></script>
 <script src="device.js"></script>
+<script src="simple.js"></script>
+<script src="plain.js"></script>
+<script src="mine.js"></script>
+<script src="ghost-bars.js"></script>
+<script src="steps.js"></script>
+<script src="compare.js"></script>
 <script src="app.js"></script>
+<!-- 간단 화면. 없으면 자세히 화면이 바로 열린다. -->
+<script src="verdict-view.js"></script>
+<script src="simple-view.js"></script>
+<script src="steps-view.js"></script>
 <!-- 아래는 3D 그림용. 없어도 계산 화면은 동작한다. -->
 <script src="lib/three.js"></script>
 <script src="view3d.js"></script>
 <!-- 결론 화면. 없어도 계산 화면은 동작한다. -->
 <script src="conclusion.js"></script>
 <script src="conclusion-view.js"></script>
+<script src="compare-view.js"></script>
+<!-- 쉬운 말 / 전공자 전환. 없으면 쉬운 이름과 전공 용어 설명이 섞여 보인다. -->
+<script src="words.js"></script>
 </body>
 </html>

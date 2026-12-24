@@ -21,7 +21,7 @@
 </head>
 <body>
 <h1>계산과 판정 테스트</h1>
-<p id="summary">테스트가 실행되지 않았습니다. calc.js, judge.js, tests.js, judge-tests.js, kla-tests.js, mode-tests.js, dims3d.js, dims-tests.js, device.js, link-tests.js, conclusion.js, conclusion-tests.js, contact-tests.js가 이 파일과 같은 폴더에 있는지 확인하세요.</p>
+<p id="summary">테스트가 실행되지 않았습니다. calc.js, judge.js, tests.js, judge-tests.js, kla-tests.js, mode-tests.js, dims3d.js, dims-tests.js, device.js, link-tests.js, conclusion.js, conclusion-tests.js, contact-tests.js, simple.js, simple-tests.js, plain.js, plain-tests.js가 이 파일과 같은 폴더에 있는지 확인하세요.</p>
 <div id="results"></div>
 <script src="calc.js"></script>
 <script src="judge.js"></script>
@@ -36,8 +36,18 @@
 <script src="conclusion.js"></script>
 <script src="conclusion-tests.js"></script>
 <script src="contact-tests.js"></script>
+<script src="simple.js"></script>
+<script src="simple-tests.js"></script>
+<script src="plain.js"></script>
+<script src="plain-tests.js"></script>
+<script src="mine.js"></script>
+<script src="mine-tests.js"></script>
+<script src="steps.js"></script>
+<script src="steps-tests.js"></script>
+<script src="compare.js"></script>
+<script src="compare-tests.js"></script>
 <script>
-  const results = [...runCalcTests(Calc), ...runJudgeTests(Calc, Judge), ...runKlaTests(Calc, Judge), ...runModeTests(Calc, Judge), ...runDimsTests(Dims3D, Calc, Judge), ...runLinkTests(Calc, Judge, Device, Dims3D), ...runConclusionTests(Calc, Conclusion, Device), ...runContactTests(Calc, Judge, Device, Conclusion)];
+  const results = [...runCalcTests(Calc), ...runJudgeTests(Calc, Judge), ...runKlaTests(Calc, Judge), ...runModeTests(Calc, Judge), ...runDimsTests(Dims3D, Calc, Judge), ...runLinkTests(Calc, Judge, Device, Dims3D), ...runConclusionTests(Calc, Conclusion, Device), ...runContactTests(Calc, Judge, Device, Conclusion), ...runSimpleTests(Calc, Simple, Conclusion, Device), ...runPlainTests(Calc, Plain, Simple, Conclusion), ...runMineTests(Calc, Mine, Simple, Plain, Judge), ...runStepsTests(Calc, Steps, Mine, Plain), ...runCompareTests(Calc, Compare, Mine)];
   const failed = results.filter((r) => !r.pass).length;
   const summary = document.getElementById("summary");
   summary.textContent = `전체 ${results.length}개 중 통과 ${results.length - failed}개, 실패 ${failed}개`;

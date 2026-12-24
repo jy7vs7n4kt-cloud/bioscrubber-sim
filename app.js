@@ -1,7 +1,7 @@
 // 화면 코드. 계산은 calc.js, 판정은 judge.js에 맡기고 여기서는 입력을 넘기고 결과를 그리기만 한다.
 (function () {
   "use strict";
-  const { DEFAULTS, KLA_DEFAULTS, KLA_REFERENCE_VOLUME, LOAD_DEFAULTS, PRESSURE_DEFAULTS, LAYER_DEFAULTS, MIXED_LIQUOR_ALPHA, waterLayer, layerDepthOf, presetInput, dailyBodFromGas } = Calc;
+  const { KLA_DEFAULTS, KLA_REFERENCE_VOLUME, LAYER_DEFAULTS, MIXED_LIQUOR_ALPHA, waterLayer, layerDepthOf, presetInput, dailyBodFromGas } = Calc;
   const $ = (id) => document.getElementById(id);
 
   // known: 출처표에 있는 값과 그 성격. 여기 없는 값은 [가정](직접 정한 값)으로 표시한다.
@@ -26,11 +26,11 @@
     ["일체형 조건", [
       { key: "oxygenShare", mode: "direct", label: "산소 분담률", unit: "%", percent: true, min: 0, max: 100, step: 1, hint: "기액접촉으로 공급하는 산소의 비율",
         known: [[0.5, ASM, "화면 시작값. 달성 가능하다는 뜻이 아님"]] },
-      { key: "layerDepth", mode: "kla", layer: true, label: "물층 깊이", unit: "mm", min: 10, max: 150, numMax: 500, step: 1, hint: "가스를 뺀 물만의 깊이", known: [[LAYER_DEFAULTS.layerDepth, ASM, "Voinov 2013의 층 높이 40 mm(가스 포함)를 물만의 깊이로 바꾼 값"]] },
+      { key: "layerDepth", mode: "kla", layer: true, label: "물층 깊이", unit: "mm", min: 10, max: 150, numMax: 330, step: 1, refNote: "초록 점은 순절감이 가장 큰 깊이. 기존 압력손실 800 Pa에 물층 32 mm가 이미 들어 있다는 가정 때문에 32 mm에서 가장 커짐. 더 얕으면 산소가 덜 녹고, 더 깊으면 팬이 더 힘듦", hint: "가스를 뺀 물만의 깊이", known: [[LAYER_DEFAULTS.layerDepth, ASM, "Voinov 2013의 층 높이 40 mm(가스 포함)를 물만의 깊이로 바꾼 값"]] },
       { key: "contactVolume", mode: "kla", layer: true, label: "유효 접촉용적", unit: "m³", hint: "물층 깊이와 함께 바뀜", known: [] },
       { key: "kla", mode: "kla", label: "산소전달계수(KLa)", unit: "h⁻¹", min: 0, max: 2000, step: 0.1, log: 0.1, hint: "깨끗한 물 기준",
         bands: [[0.1, 5, "수면 0.1~5"], [21, 38, "21~38"], [120, 2000, "물층 120~2,000"]], refNote: "참고 구간 (h⁻¹). 슬라이더 간격은 로그 눈금", refs: KLA_REFS,
-        known: [[KLA_DEFAULTS.kla, ASM, "수면 접촉 환산 구간 0.1~5의 상한. 문헌에서 잰 값이 아님"], [LAYER_DEFAULTS.kla, ASM, "물층 통과 구간의 하한. 이 장치에서 잰 값이 아님"], [43.3, LIT, "Zhang 2019, 공기를 불어 넣은 실험의 최댓값"]] },
+        known: [[KLA_DEFAULTS.kla, ASM, "수면 접촉 환산 구간 0.1~5의 상한. 문헌에서 잰 값이 아님"], [Simple.KLA, ASM, "이 장치의 풍속에서 읽은 120~340의 위 끝으로, 유리하게 잡은 값. 이 장치에서 잰 값이 아님"], [LAYER_DEFAULTS.kla, ASM, "이 장치의 풍속에서 읽은 120~340의 아래 끝. 이 장치에서 잰 값이 아님"], [43.3, LIT, "Zhang 2019, 공기를 불어 넣은 실험의 최댓값"]] },
       { key: "alpha", mode: "kla", label: "혼합액 보정계수", unit: "", min: 0.3, max: 1, step: 0.05, hint: "슬러지가 섞인 물의 KLa ÷ 깨끗한 물의 KLa",
         bands: [[0.3, 0.85, "0.3~0.85"]], refNote: "참고: 온타리오 지침은 실측이 없으면 0.5 이하, UCLA 강의자료 0.3~0.8, von Sperling 2007 예제 0.85. 모두 일반 폭기조의 값", known: [[MIXED_LIQUOR_ALPHA, ASM, "온타리오 지침의 상한"]] },
       { key: "doSaturation", mode: "kla", label: "포화 용존산소", unit: "mg/L", known: [[9.09, ASM, "20℃ 청수 기준"]] },
@@ -38,7 +38,7 @@
       { key: "contactEfficiency", mode: "pressure", label: "접촉부 산소전달 효율", unit: "kg O₂/kWh", min: 0, max: 10, step: 0.1, hint: "추가 압력손실의 수력 동력(유량 × 추가 압력손실) 기준",
         marks: [[2.5, "2.5"]], refNote: "2.5는 기본값(폭기 효율 1.5, 팬 효율 0.6)의 손익분기. 아래 참고값은 기준이 달라 그대로 비교할 수 없음", refs: EFFICIENCY_REFS,
         known: [[2.5, ASM, "손익분기에서 시작하는 값. 이 장치에서 측정된 값이 아님"]] },
-      { key: "addedPressure", label: "추가 압력손실", unit: "Pa", min: 0, max: 3000, step: 5, linked: {}, known: [[0, ASM, "두 공정의 세정집진장치가 같아 압력손실도 같다고 보기 때문에 0에서 시작. 일체형에서 저항이 늘어난다면 여기에 입력"]] },
+      { key: "addedPressure", label: "추가 압력손실", unit: "Pa", min: 0, max: 3000, step: 5, linked: {}, known: [[0, ASM, "두 공정의 세정집진장치가 같아 압력손실도 같다고 보기 때문에 0에서 시작. 물층을 32 mm보다 깊게 하면 물 무게만큼 자동으로 늘어남"]] },
       { key: "addedPump", label: "추가 펌프 전력", unit: "kW", min: 0, max: 5, step: 0.05, known: [[0, ASM, "화면 시작값"]] },
     ]],
     ["배가스", [
@@ -51,7 +51,7 @@
         known: [[0.9, ASM, "분진 집진효율 가정값"], [0.57, LIT, "악취물질 평균, 약액세정"]] },
       { key: "oxygenCoeff", load: "gas", label: "유기물의 BOD 환산계수", unit: "kg/kg", min: 0.2, max: 1.1, step: 0.01, hint: "산소요구량에도 같은 값을 씀",
         known: [[0.8, ASM, "직접 정한 값"], [0.5, ASM, "곡물 분진 성분(FGIS 1979)에 성분별 BOD₅ 계수(미국 40 CFR 405)를 곱한 계산값. 범위 0.28~0.72"]] },
-      { key: "bodDaily", load: "bod", label: "BOD 부하", unit: "kg BOD/일", hint: "물에 새로 들어오는 하루 부하. 하루 24시간 가동으로 계산",
+      { key: "bodDaily", load: "bod", label: "BOD 부하", unit: "kg BOD/일", hint: "물에 새로 들어오는 하루 양. 하루 24시간 가동으로 계산",
         known: [[17.28, ASM, "기본값의 배가스 조건으로 계산한 값"], [34.56, ASM, "10,000 m³/h 조건으로 계산한 값"], [108, ASM, "분진 많은 경우의 배가스 조건으로 계산한 값"], [44.47872, ASM, "사료공장 악취 프리셋의 유량과 농도에 포집률 0.90, 환산 0.8을 가정해 계산한 값"]] },
     ]],
     ["장치", [
@@ -63,7 +63,7 @@
       { key: "basePump", label: "기존 구성의 세정수 이송 펌프 전력", unit: "kW", known: [[0, ASM, "유수식은 순환 펌프가 없는 구조"]] },
     ]],
     ["수조", [
-      { key: "tankVolume", label: "수조 부피", unit: "m³", known: [[0.53, ASM, "장치의 수조 보유 수량(정기 교체 수량). 일체형에서 이 물을 그대로 반응조로 쓴다고 가정한 시작값. 원문 확인 필요"]] },
+      { key: "tankVolume", label: "수조 부피", unit: "m³", min: 0.01, max: 30, numMax: 10000, step: 0.01, log: 0.1, known: [[0.53, ASM, "장치의 수조 보유 수량(정기 교체 수량). 일체형에서 이 물을 그대로 반응조로 쓴다고 가정한 시작값. 원문 확인 필요"]] },
       { key: "loadingLimit", label: "용적부하 기준값", unit: "kg/m³/일", min: 0.3, max: 3.2, step: 0.1,
         bands: [[0.3, 0.8, "0.3~0.8"], [1.3, 3.2, "1.3~3.2"]], refNote: "참고: 표준 활성슬러지 0.3~0.8, 순산소 공정 1.3~3.2 kg BOD/m³/일. 0.3~0.8은 BOD-SS 부하 0.2~0.4 × MLSS 1.5~2.0 kg/m³ (환경부 지침서 2005, 2-62쪽). 1.3~3.2는 MIT 1.85 강의 18의 표 (Metcalf & Eddy 4판 747쪽을 바탕으로 만든 표)",
         known: [[0.8, ASM, "표준 활성슬러지 0.3~0.8의 상한이라, 이 범위에서 필요 부피를 가장 작게 잡은 값"]] },
@@ -74,6 +74,14 @@
     ]],
   ];
   const FIELDS = GROUPS.flatMap(([, fields]) => fields);
+  // 보통은 안 바꾸는 입력. 색은 지금 값이 자료에서 왔는지(파랑) 팀이 정했는지(회색)로 정한다. 막지는 않는다.
+  const FIXED = new Set(["alpha", "doSaturation", "doOperating", "captureRate", "oxygenCoeff", "pressureLoss", "fanEfficiency", "aerationEfficiency", "basePump", "loadingLimit", "price", "hours"]);
+  // 입력칸 묶음은 steps.js가 정한다: 그 값이 "계산 과정"의 어느 카드에 들어가는지.
+  const { say } = Plain, plain = (f) => Plain.name(f.key);
+  // 한 번만 만드는 글. "쉬운 말 / 전공자"를 바꾸면 다시 적는다.
+  const lives = [];
+  const live = (node, write) => { const set = () => write(node); lives.push(set); set(); return node; };
+  const word = (tag, easyWord, term, props) => live(el(tag, props), (n) => { n.textContent = say(easyWord, term); });
   const PARTS = [["fan", "팬"], ["pump", "펌프"], ["aeration", "폭기"]];
   const BOTH_AERATION = "폭기 (일체형은 보조 폭기)"; // 범례와 표 제목
   const partName = (key, name, integrated) => (key === "aeration" && integrated ? "보조 폭기" : name);
@@ -81,12 +89,9 @@
   const RULES = { green: "절감률이 +2%보다 큼", yellow: "절감률이 −2%~+2% 사이", red: "절감률이 −2%보다 작음" };
   const STATUS_VAR = { green: "var(--green)", yellow: "var(--yellow)", red: "var(--red)" };
 
-  // 화면은 팀의 가정(물층 통과, 두 공정의 압력손실이 같음)과 형번 연동으로 시작한다. calc.js의 기본값은 그대로 둔다.
-  const START = { addedPressure: 0, alpha: MIXED_LIQUOR_ALPHA };
+  // 입력은 여기 한 곳에만 둔다. 다른 화면은 "sim-result"로 받아 읽고, 바꿀 때는 "value-input"으로 알린다.
   const layerVolume = (depth, area) => Number(waterLayer(depth, area).volume.toFixed(4));
-  const layerStart = (area) => ({ layerArea: area, layerDepth: LAYER_DEFAULTS.layerDepth, contactVolume: layerVolume(LAYER_DEFAULTS.layerDepth, area) });
-  const klaStart = (volumeMode) => (volumeMode === "contactVolume" ? LAYER_DEFAULTS.kla : KLA_DEFAULTS.kla);
-  let state = { ...DEFAULTS, ...KLA_DEFAULTS, ...LOAD_DEFAULTS, ...PRESSURE_DEFAULTS, ...START, ...layerStart(LAYER_DEFAULTS.layerArea), kla: LAYER_DEFAULTS.kla, shareMode: "kla", klaVolumeMode: "contactVolume", deviceLink: "on", levelMode: "auto", level: 126 };
+  let state = { ...Mine.BASE };
   let current = null;
 
   /* ---------- 표시 도우미 ---------- */
@@ -143,35 +148,28 @@
     f.number.addEventListener("input", () => change(f, f.number.valueAsNumber, f.number));
     const box = el("div", { className: "field" },
       el("div", { className: "field-head" },
-        el("span", {}, el("label", { htmlFor: id }, f.label), " ", f.tag),
+        live(el("label", { htmlFor: id }), (n) => { n.textContent = plain(f); }),
         el("span", { className: "value" }, f.number, el("span", { className: "unit" }, f.unit))));
+    // 전문용어, 문헌/가정 표시, 근거는 "자세히"를 눌렀을 때만 보인다.
+    const inside = el("div", {}, el("p", {}, f.tag));
+    box.append(f.use = el("p", { className: "use-note", hidden: true }));
+    if (FIXED.has(f.key)) box.append(f.fixed = el("p", { className: "fixed-note" }));
     if (f.step) {
       f.range = el("input", f.log ? { type: "range", min: 0, max: LOG_STEPS, step: 1 } : { type: "range", min: f.min, max: f.max, step: f.step });
-      f.range.setAttribute("aria-label", f.label + " 슬라이더");
+      live(f.range, (n) => n.setAttribute("aria-label", plain(f) + " 슬라이더"));
       f.range.addEventListener("input", () => change(f, fromRange(f, f.range.valueAsNumber), f.range));
-      box.append(f.range);
-      const at = (v) => (f.log ? toRange(f, v) / LOG_STEPS : (v - f.min) / (f.max - f.min)) * 100 + "%";
-      if (f.marks || f.bands) {
-        const refs = el("div", { className: "refs" });
-        for (const [v, text] of f.marks || []) {
-          const m = el("span", { className: "mark" }, text);
-          m.style.left = at(v);
-          refs.append(m);
-        }
-        for (const [a, b, text] of f.bands || []) {
-          const m = el("span", { className: "band" }, text);
-          m.style.left = at(a);
-          m.style.right = `calc(100% - ${at(b)})`;
-          refs.append(m);
-        }
-        box.append(refs, el("p", { className: "source" }, f.refNote));
-        if (f.refs) {
-          box.append(el("ul", { className: "ref-list" }, ...f.refs.map(([value, name, kind, note]) =>
-            el("li", {}, el("strong", {}, value), " " + name + " ", el("span", { className: "tag " + (kind === LIT ? "lit" : "asm") }, "[" + kind + "]"), note ? " " + note : ""))));
-        }
+      f.spots = el("div", { className: "spots", "aria-hidden": "true" });
+      f.spotNote = el("p", { className: "spot-note", hidden: true });
+      box.append(el("div", { className: "spotted" }, f.spots, f.range), f.spotNote);
+      if (f.refNote) inside.append(el("p", { className: "source" }, f.refNote));
+      if (f.refs) {
+        inside.append(el("ul", { className: "ref-list" }, ...f.refs.map(([value, name, kind, note]) =>
+          el("li", {}, el("strong", {}, value), " " + name + " ", el("span", { className: "tag " + (kind === LIT ? "lit" : "asm") }, "[" + kind + "]"), note ? " " + note : ""))));
       }
     }
-    box.append(f.source);
+    if (f.key === "addedPressure") box.append(f.auto = el("p", { className: "source", hidden: true }, "물층이 깊어진 만큼 자동으로 늘린 값"));
+    inside.append(f.source);
+    box.append(el("details", { className: "why" }, el("summary", {}, "자세히"), inside));
     f.box = box;
     return box;
   }
@@ -179,27 +177,32 @@
   // 계산 방식 고르기. key는 state의 이름이다.
   // onPick은 바꾸기 직전, onDone은 바꾼 직후에 부른다.
   function buildChoice(key, title, options, onPick, onDone) {
-    const box = el("div", { className: "mode", role: "radiogroup" }, el("span", {}, title),
+    const box = el("div", { className: "mode", role: "radiogroup" }, word("span", ...title),
       el("div", {}, ...options.map(([value, text]) => {
         const input = el("input", { type: "radio", name: key, value, checked: state[key] === value });
         input.addEventListener("change", () => { if (onPick) onPick(value); state[key] = value; if (onDone) onDone(); showMode(); schedule(); });
-        return el("label", {}, input, text);
+        return el("label", {}, input, word("span", ...text));
       })));
-    box.setAttribute("aria-label", title);
+    live(box, (n) => n.setAttribute("aria-label", say(...title)));
     return box;
   }
-  const shareChoice = buildChoice("shareMode", "산소 분담률 입력 방식", [["direct", "직접 입력"], ["kla", "KLa로 계산"], ["pressure", "압력손실 연동 (가정 시나리오)"]]);
+  const shareChoice = buildChoice("shareMode", ["산소를 얼마나 얻는지 정하는 방법", "산소 분담률 입력 방식"], [["kla", ["녹는 빠르기로 계산", "KLa로 계산"]], ["direct", ["직접 넣기", "직접 입력"]], ["pressure", ["압력으로 계산 (가정 시나리오)", "압력손실 연동 (가정 시나리오)"]]]);
   shareChoice.append(el("p", { className: "note strong", id: "scenario-note" }, "효율은 이 장치에서 측정된 값이 아님"));
+  let klaKept = {}; // 접촉 방식별로 마지막에 쓰던 KLa. 열쇠는 물층 통과인지(true/false)
   function throughLayer() { return state.klaVolumeMode === "contactVolume"; }
   const scenario = () => state.shareMode === "pressure";
-  const contactChoice = buildChoice("klaVolumeMode", "가스와 물의 접촉 방식", [["contactVolume", "물층 통과 (팀의 가정)"], ["fixedContact", "수면 접촉: 접촉부 고정"], ["independent", "수면 접촉: 독립 입력"]], (value) => {
+  const contactChoice = buildChoice("klaVolumeMode", ["공기와 물이 만나는 방식", "가스와 물의 접촉 방식"], [["contactVolume", ["물층을 지나감 (팀의 가정)", "물층 통과 (팀의 가정)"]], ["fixedContact", ["수면만 스침", "수면 접촉 (접촉부 고정)"]], ["independent", ["수면만 스침, 수조를 키워도 빠르기 그대로", "수면 접촉 (독립 입력)"]]], (value) => {
     if ((value === "contactVolume") === throughLayer()) return;
-    state.kla = klaStart(value); // 접촉 방식마다 KLa의 크기가 달라 그 구간의 시작값으로 바꾼다
-    syncField(FIELDS.find((f) => f.key === "kla"));
+    klaKept[throughLayer()] = state.kla; // 접촉 방식마다 KLa의 크기가 달라 따로 기억해 두고, 돌아오면 되살린다
+    const extra = Mine.extraPressure(state);
+    state.kla = klaKept[value === "contactVolume"] ?? Mine.klaStart(value);
+    state.klaVolumeMode = value;
+    state.addedPressure = Mine.repress(state, extra).addedPressure;
+    for (const key of ["kla", "addedPressure"]) syncField(FIELDS.find((f) => f.key === key));
   });
   contactChoice.append(el("p", { className: "source", id: "contact-note" }));
   // 직접 입력으로 바꾸면 그때 배가스로 계산한 부하를 채워 결과가 갑자기 바뀌지 않게 한다.
-  const loadChoice = buildChoice("loadMode", "유기물 부하 입력 방식", [["gas", "배가스로 계산"], ["bod", "BOD 부하 직접 입력"]], (value) => {
+  const loadChoice = buildChoice("loadMode", ["오염물의 양을 정하는 방법", "유기물 부하 입력 방식"], [["gas", ["공기의 양과 농도로 계산", "배가스로 계산"]], ["bod", ["하루 양을 직접 넣기", "BOD 부하 직접 입력"]]], (value) => {
     const daily = value === "bod" ? dailyBodFromGas(state) : null;
     if (daily === null) return;
     state.bodDaily = daily;
@@ -207,12 +210,17 @@
   });
   loadChoice.append(el("p", { className: "source", id: "load-note" }));
 
-  /* 형번 연동: 형번이 바뀔 때만 수조 부피를 그 형번의 보유 수량으로 바꾼다. 같은 형번 안에서는 직접 넣은 부피를 지킨다. */
+  // 다른 화면에서 값을 바꾼 경우. { 입력 이름: 값 }
+  addEventListener("value-input", (e) => {
+    for (const [key, value] of Object.entries(e.detail)) change(FIELDS.find((f) => f.key === key), value);
+  });
+
+  /* 형번 연동: 형번이 바뀌면 수조 부피도 그 형번의 보유 수량으로 바꾼다. 직접 넣은 부피는 지킨다. */
   const linked = () => state.deviceLink === "on";
   const device = () => (linked() ? Device.select(state.flow) : null); // 연동을 껐거나 맞는 형번이 없으면 null
   const deviceName = (d) => `${d.model.no}번 형번${d.units > 1 ? " " + d.units + "대" : ""}`;
   const TANK = FIELDS.find((f) => f.key === "tankVolume");
-  let deviceKey = "";
+  let autoTank = state.tankVolume; // 마지막으로 자동으로 채운 수조 부피. 지금 값과 같으면 직접 넣은 것이 아니다
   // 물층 깊이와 접촉용적은 한쪽을 바꾸면 다른 쪽이 따라 바뀐다.
   const LAYER_DEPTH = FIELDS.find((f) => f.key === "layerDepth"), LAYER_VOLUME = FIELDS.find((f) => f.key === "contactVolume");
   function followLayer(changed) {
@@ -220,10 +228,12 @@
     else state.layerDepth = Number(layerDepthOf(state.contactVolume, state.layerArea).toFixed(1));
     syncField(changed === "layerDepth" ? LAYER_VOLUME : LAYER_DEPTH);
   }
-  function followDevice(always) {
-    const d = device(), key = d ? d.model.no + "x" + d.units : deviceKey;
-    if (d && (always || key !== deviceKey)) state.tankVolume = d.water;
-    deviceKey = key;
+  function followDevice() {
+    const d = device();
+    if (d) {
+      if (state.tankVolume === autoTank) state.tankVolume = d.water;
+      autoTank = d.water;
+    }
     const area = Device.planArea(d);
     if (area !== state.layerArea) { // 형번이 바뀌면 물층 깊이는 두고 넓이와 접촉용적을 바꾼다
       state.layerArea = area;
@@ -232,7 +242,7 @@
     syncField(TANK);
     syncField(LAYER_DEPTH);
   }
-  const deviceChoice = buildChoice("deviceLink", "형번 연동", [["on", "켜기"], ["off", "끄기"]], null, () => followDevice(true));
+  const deviceChoice = buildChoice("deviceLink", ["장치 크기를 공기의 양에 맞추기", "형번 연동"], [["on", ["켜기", "켜기"]], ["off", ["끄기", "끄기"]]], null, () => followDevice());
   deviceChoice.append(el("p", { className: "source", id: "device-note" }));
   function showDevice() {
     const d = device();
@@ -240,7 +250,7 @@
     deviceChoice.querySelector("p").textContent = !linked() ? "유량을 바꿔도 형번과 수조 부피가 바뀌지 않습니다."
       : !d ? `제조사 형번표에 맞는 형번이 없습니다 (${num(Device.FLOW_MIN)} m³/h부터).`
         : `${deviceName(d)}: 정격 ${num(d.model.rated)}, 적용 범위 ${num(d.model.min)}~${num(d.model.max)} m³/h [문헌]. 보유 수량 ${num(d.water, 2)} m³ [가정].`
-          + (d.units > 1 ? ` 한 대로는 ${num(Device.FLOW_MAX)} m³/h까지라서 ${d.units}대로 나눴습니다 (1대당 ${num(d.flowPerUnit)} m³/h) [가정].` : "") + " 형번이 바뀌면 수조 부피도 바뀝니다.";
+          + (d.units > 1 ? ` 한 대로는 ${num(Device.FLOW_MAX)} m³/h까지라서 ${d.units}대로 나눴습니다 (1대당 ${num(d.flowPerUnit)} m³/h) [가정].` : "") + " 형번이 바뀌면 수조 부피도 바뀝니다. 직접 넣은 수조 부피는 그대로 둡니다.";
     const flow = FIELDS.find((f) => f.key === "flow");
     flow.range.min = minOf(flow);
     flow.range.step = linked() ? flow.linked.step : flow.step;
@@ -248,7 +258,7 @@
   }
   // 수위(m). 통로 풍속을 계산할 수 있을 때만 값이 있다.
   const levelNow = () => (!Device.hasSpeed(device()) ? undefined : state.levelMode === "auto" ? Device.autoLevel(state.flow) : state.level / 1000);
-  const levelChoice = buildChoice("levelMode", "수위", [["auto", "자동 수위"], ["manual", "직접 입력"]], (value) => {
+  const levelChoice = buildChoice("levelMode", ["통 안의 물 높이", "수위"], [["auto", ["자동", "자동"]], ["manual", ["직접 넣기", "직접 입력"]]], (value) => {
     if (value !== "manual") return;
     state.level = Math.round(Device.autoLevel(state.flow) * 1000); // 자동 수위에서 이어서 움직이게 한다
     syncField(LEVEL_FIELD);
@@ -309,10 +319,17 @@
   }
 
   function change(f, value, from) {
+    const extra = Mine.extraPressure(state);
     state[f.key] = fromScreen(f, value);
     syncField(f, from);
-    if (f.key === "flow") followDevice(false);
-    if (f.layer) followLayer(f.key);
+    if (f.key === "flow") followDevice();
+    if (f.layer) {
+      followLayer(f.key);
+      if (Number.isFinite(state.layerDepth)) { // 깊어진 물층의 무게만큼 압력을 채운다. 직접 더 넣은 압력은 남긴다
+        state.addedPressure = Mine.repress(state, extra).addedPressure;
+        syncField(FIELDS.find((o) => o.key === "addedPressure"));
+      }
+    }
     if (f.key === "flow" || f.key === "level") showMode(); // 형번과 풍속 설명을 새로 적는다
     schedule();
   }
@@ -326,6 +343,10 @@
     const kind = known ? known[1] : ASM;
     f.tag.textContent = "[" + kind + "]";
     f.tag.className = "tag " + (kind === LIT ? "lit" : "asm");
+    if (FIXED.has(f.key)) {
+      f.box.className = "field fixed " + (!known ? "edited" : kind === LIT ? "lit" : "asm");
+      f.fixed.textContent = !known ? "직접 바꾼 값" : kind === LIT ? "자료에서 온 값 · 보통은 안 바꿈" : "팀이 정한 가정 · 보통은 안 바꿈";
+    }
     const d = f.key === "tankVolume" ? device() : null;
     if (d && v === d.water) {
       f.source.textContent = `${deviceName(d)}의 보유 수량(정기 교체 수량${d.units > 1 ? " × " + d.units : ""}). 교체 수량을 보유 수량으로 본 것은 추정이며, 일체형에서 이 물을 그대로 반응조로 쓴다고 가정한 시작값입니다`;
@@ -335,28 +356,125 @@
       f.source.textContent = `${f.hint}. 물층이 장치를 위에서 본 넓이 ${num(state.layerArea, 2)} m²를 다 덮는다고 본 최댓값`;
       return;
     }
+    const auto = f.key === "addedPressure" && v > 0 && state.shareMode === "kla" && throughLayer() && v === Simple.addedPressure(state.layerDepth);
+    if (f.auto) f.auto.hidden = !auto;
+    if (auto) {
+      f.source.textContent = `물층이 ${Simple.DEPTH.base} mm에서 ${num(state.layerDepth, state.layerDepth % 1 ? 1 : 0)} mm로 깊어진 만큼의 물 무게 (1 mm에 9.81 Pa). 자동으로 채운 값이며 직접 고칠 수 있음`;
+      return;
+    }
     f.source.textContent = (f.hint ? f.hint + ". " : "") + (known ? known[2] : "직접 정한 값");
+  }
+
+  // 다른 카드에도 들어가는 값이면 이름 아래에 적는다.
+  function renderUses(v) {
+    for (const f of FIELDS) {
+      const note = Steps.useNote(state, v, f.key);
+      f.use.hidden = !note;
+      f.use.textContent = note;
+    }
+  }
+
+  /* 막대 위의 초록 표시: 최적점은 점, 높을수록 좋기만 한 KLa는 자료에서 읽은 구간을 띠로 */
+  const place = (f, v) => { const { min, max } = f.range; return Math.min(1, Math.max(0, (toRange(f, v) - min) / (max - min))) * 100 + "%"; };
+  function spot(f, marks, note, off) {
+    f.spots.replaceChildren(...marks.map(([className, from, to]) => {
+      const mark = el("i", { className });
+      mark.style.left = place(f, from);
+      if (to !== undefined) mark.style.right = 100 - parseFloat(place(f, to)) + "%";
+      return mark;
+    }));
+    f.spotNote.hidden = !note;
+    f.spotNote.replaceChildren(...(note ? [el("i", { className: "spot-key " + (marks[0] ? marks[0][0] : "") }), note] : []), ...(off ? [el("strong", {}, off)] : []));
+  }
+  function renderSpots(v) {
+    const by = (key) => FIELDS.find((f) => f.key === key), byKla = state.shareMode === "kla";
+    if (byKla && throughLayer()) {
+      const best = Mine.bestDepth(state);
+      spot(by("layerDepth"), [["dot", best]], `${say("가장 좋은 곳", "최적값")} ${best} mm`);
+    }
+    if (byKla) {
+      const [low, high] = Mine.klaBand(state);
+      spot(by("kla"), [["band", low, high]], `${throughLayer() ? say("논문에서 읽은 범위", "문헌 구간") : say("논문 값을 환산한 범위", "문헌 환산 구간")} ${low}~${high}`, Mine.outOfBand(state) ? (throughLayer() ? "지금 값은 범위 밖입니다. 이 장치의 풍속에서는 근거 없는 값입니다." : "지금 값은 범위 밖입니다. 근거 없는 값입니다.") : "");
+    }
+    spot(by("addedPressure"), scenario() ? [] : [["dot", 0]], scenario() ? "" : say("가장 좋은 곳", "최적값") + " 0 Pa");
+    spot(by("addedPump"), [["dot", 0]], say("가장 좋은 곳", "최적값") + " 0 kW");
+    const need = v.requiredVolume, tank = by("tankVolume");
+    spot(tank, [["need", need]], `${say("필요한 크기", "필요 반응조 부피")} ${num(need, 1)} m³${need > tank.max ? " (막대 밖)" : ""}. ${say("크기는 전기와 상관없음", "부피는 전력과 무관")}`);
+    $("best").hidden = !byKla;
+    if (byKla) $("best-note").textContent = `가장 좋게 맞춰도 ${Plain.money(Mine.run(Mine.best(state)).annualSaving)}입니다.`;
+  }
+
+  /* 수조를 필요한 만큼 맞추기. 3D 카드와 수조 탭에 같은 내용을 보여 준다. */
+  function setTank(to) {
+    dispatchEvent(new CustomEvent("tank-fit", { detail: { from: state.tankVolume, to } })); // 3D에서 크기가 천천히 바뀌게 한다
+    change(TANK, to);
+    if ($("view3d-card").offsetParent === null && !$("view3d").hidden) document.querySelector("[data-tab=view3d]").click();
+  }
+  const fitButton = (text, to) => {
+    const b = el("button", { type: "button" }, text);
+    b.addEventListener("click", () => setTank(to));
+    return b;
+  };
+  function renderTank(v) {
+    const t = Mine.tank(state, v.requiredVolume), size = (x) => num(x, x < 10 ? 2 : 1);
+    for (const box of document.querySelectorAll("[data-tankfit]")) {
+      box.classList.toggle("done", !t.short);
+      const parts = t.short
+        ? [el("strong", {}, Mine.times(t.ratio)), el("p", {}, `${say("수조가 이만큼 커져야 물을 처리합니다", "반응조 부피가 이만큼 필요합니다")} (${size(t.device)} → ${size(v.requiredVolume)} m³).` + (t.grown ? ` 지금은 ${Mine.times(t.nowRatio)}입니다.` : "")), fitButton("필요한 만큼 맞추기", t.fit)]
+        : [el("strong", {}, Mine.times(t.nowRatio)), el("p", {}, `수조가 이만큼 커졌습니다 (${size(t.device)} → ${size(state.tankVolume)} m³). ` + (state.tankVolume > t.fit * 1.01 ? say("분리형의 물 정화 수조보다 큽니다.", "분리형의 활성슬러지조보다 큽니다.") : say("분리형의 물 정화 수조와 같은 크기입니다.", "분리형의 활성슬러지조와 같은 부피입니다.")) + (t.inflated || state.shareMode !== "kla" ? "" : say(" 전기는 그대로입니다.", " 전력은 그대로입니다.")))];
+      if (t.grown) parts.push(fitButton("장치 크기로 되돌리기", t.device));
+      if (t.inflated) parts.push(el("p", { className: "tank-warn" }, say("⚠ 지금 방식은 수조를 키워도 산소가 똑같이 잘 녹는다고 봐서 이득이 부풀려집니다.", "⚠ 독립 입력은 부피를 키워도 KLa를 그대로 둬서 절감이 과대평가됩니다.")));
+      box.replaceChildren(...parts);
+    }
   }
 
   // 슬라이더 범위 밖의 숫자를 직접 적은 경우. 물리적으로 틀린 값은 calc.js가 검사한다.
   const minOf = (f) => (f.linked && linked() ? f.linked.min : f.min);
   const rangeErrors = () => FIELDS.filter((f) => visible(f) && f.step && Number.isFinite(state[f.key]))
     .filter((f) => toScreen(f, state[f.key]) < minOf(f) || toScreen(f, state[f.key]) > (f.numMax || f.max))
-    .map((f) => ({ field: f.key, message: `${f.label}: ${num(minOf(f), f.min % 1 ? 1 : 0)}~${num(f.numMax || f.max, f.max % 1 ? 1 : 0)}${f.unit ? " " + f.unit : ""} 범위로 입력해야 합니다` }));
+    .map((f) => ({ field: f.key, message: `${Plain.TERMS[f.key][1]}: ${num(minOf(f), f.min % 1 ? 1 : 0)}~${num(f.numMax || f.max, f.max % 1 ? 1 : 0)}${f.unit ? " " + f.unit : ""} 범위로 입력해야 합니다` }));
 
   // KLa와 용존산소도 기본값으로 돌아가고, BOD 부하는 그 프리셋의 배가스 조건으로 계산한 값이 된다. 고른 방식만 그대로 둔다.
   // 형번 연동이 켜져 있으면 수조 부피는 그 유량의 형번을 따른다.
   const presetTank = (name) => (linked() ? { tankVolume: Device.select(presetInput(name).flow).water } : {});
-  const presetState = (name) => ({ ...presetInput(name), ...presetTank(name), ...KLA_DEFAULTS, ...PRESSURE_DEFAULTS, ...START,
-    ...layerStart(Device.planArea(linked() ? Device.select(presetInput(name).flow) : null)), kla: klaStart(state.klaVolumeMode), deviceLink: state.deviceLink, levelMode: state.levelMode, level: 126, 
-    bodDaily: dailyBodFromGas(presetInput(name)), shareMode: state.shareMode, klaVolumeMode: state.klaVolumeMode, loadMode: state.loadMode });
+  const presetState = (name) => ({ ...Mine.BASE, ...presetInput(name), ...presetTank(name), addedPressure: 0, bodDaily: dailyBodFromGas(presetInput(name)), kla: Mine.klaStart(state.klaVolumeMode),
+    ...Mine.layerOf(LAYER_DEFAULTS.layerDepth, Device.planArea(linked() ? Device.select(presetInput(name).flow) : null)),
+    shareMode: state.shareMode, klaVolumeMode: state.klaVolumeMode, loadMode: state.loadMode, deviceLink: state.deviceLink, levelMode: state.levelMode });
 
-  function applyPreset(name) {
-    state = presetState(name); // 이전 입력을 남기지 않고 모두 바꾼다
-    FIELDS.forEach((f) => syncField(f));
-    followDevice(false);
+  // 이전 입력을 남기지 않고 모두 바꾼다.
+  function replaceAll(next) {
+    state = next;
+    klaKept = {};
+    autoTank = state.tankVolume;
+    for (const name of ["shareMode", "klaVolumeMode", "loadMode", "deviceLink", "levelMode"]) document.querySelector(`[name=${name}][value=${state[name]}]`).checked = true;
+    followDevice();
     showMode();
+    FIELDS.forEach((f) => syncField(f));
     schedule();
+  }
+  const applyPreset = (name) => replaceAll(presetState(name));
+  $("mine-reset").addEventListener("click", () => replaceAll({ ...Mine.BASE })); // 고른 방식까지 모두 처음으로
+
+  // "가장 효율적인 값으로": 따져볼 값만 맞추고 나머지는 둔다.
+  function applyBest() {
+    // 따져볼 값은 비어 있어도 새로 채운다. 공장 상황이나 고정값이 틀렸으면 맞출 수 없다.
+    const filled = { ...state, ...Mine.layerOf(LAYER_DEFAULTS.layerDepth, state.layerArea), kla: 1, addedPump: 0, addedPressure: 0 };
+    if (state.shareMode !== "kla" || !Calc.calculate(filled).ok) return;
+    state = Mine.best(filled);
+    FIELDS.forEach((f) => syncField(f));
+    schedule();
+  }
+  for (const b of document.querySelectorAll("[data-best]")) b.addEventListener("click", applyBest);
+
+  /* 맨 위의 "지금 내 값" 줄. 모든 화면에서 보인다. */
+  function renderMine() {
+    const list = Mine.changes(state), first = innerWidth > 960 ? 2 : 1;
+    $("mine").classList.toggle("changed", list.length > 0);
+    $("mine-reset").hidden = $("mine-label").hidden = list.length === 0;
+    $("mine-first").textContent = list.length ? list.slice(0, first).map((c) => c.text).join(" · ") : "기준값";
+    $("mine-more").hidden = list.length <= first;
+    $("mine-more").querySelector("summary").textContent = list.length > first ? `외 ${list.length - first}개` : "";
+    $("mine-more").querySelector("ul").replaceChildren(...list.slice(first).map((c) => el("li", {}, c.text)));
   }
 
   /* ---------- 결과 ---------- */
@@ -364,9 +482,6 @@
   function renderResult(r) {
     const v = r.values;
     const { color, label } = r.power;
-    $("verdict").className = color;
-    $("verdict-icon").textContent = ICONS[color];
-    $("verdict-label").textContent = label;
     $("verdict-rule").textContent = RULES[color];
     const issues = rangeIssues(state.addedPressure);
     $("range").hidden = issues.length === 0;
@@ -379,6 +494,9 @@
     setValue("rate", signed(v.savingRate * 100, 1), "%");
     const won = Math.round(v.annualSaving);
     setValue("annual", signed(won, 0), won > 0 ? "원 (덜 냄)" : won < 0 ? "원 (더 냄)" : "원");
+    const why = Plain.basis(state);
+    $("money").textContent = `${Plain.money(v.annualSaving)} (${Plain.power(v.netSaving)})`;
+    $("basis-notes").replaceChildren(...why.notes.map((t) => el("li", {}, t)));
     setValue("be-max", breakEvenText(v.breakEvenMax), "Pa");
     $("be-now-label").textContent = `현재 조건: 분담률 ${shareText(v)}, 추가 펌프 ${num(state.addedPump, 2)} kW`;
     if (v.pressure) $("be-now-label").textContent = `현재 조건: 효율 ${num(state.contactEfficiency, 1)} kg O₂/kWh, 추가 펌프 ${num(state.addedPump, 2)} kW`;
@@ -427,27 +545,19 @@
     setValue("tank-load", `${num(v.volumetricLoading, 1)} / ${num(state.loadingLimit, 1)}`, "kg BOD/m³/일");
 
     $("mini").className = color;
-    $("mini").textContent = (scenario() ? "[가정 시나리오: 효율은 측정값 아님] " : "") + `${ICONS[color]} ${label} ${signed(v.savingRate * 100, 1)}%` + (r.tank.warning ? " · ⚠ " + r.tank.message : "") + (issues.length ? " · ⚠ 운전 범위 밖" : "") + (tooDeep ? " · ⚠ 물층 깊이" : "");
+    const warnings = [r.tank.warning && r.tank.message, issues.length && "운전 범위 밖", tooDeep && "물층 깊이"].filter(Boolean);
+    $("mini").replaceChildren(el("strong", {}, `${ICONS[color]} ${label} ${signed(v.savingRate * 100, 1)}%`), el("span", {}, $("money").textContent),
+      el("span", { className: "basis" + (why.favourable ? " strong" : "") }, why.tag), ...(warnings.length ? [el("span", {}, "⚠ " + warnings.join(", "))] : []), ...(r.tank.warning ? [fitButton("필요한 만큼 맞추기", Mine.tank(state, v.requiredVolume).fit)] : []));
+    return warnings;
   }
 
   function renderBars(v) {
     const rows = [["기존 구성", v.base, false], ["일체형", v.integrated, true]];
-    const longest = Math.max(...rows.map(([, p]) => p.total));
-    $("bars").replaceChildren(...rows.map(([name, p, integrated]) => {
-      const bar = el("div", { className: "bar" });
-      for (const [key, part] of PARTS) {
-        if (p[key] <= 0) continue;
-        const seg = el("div", { className: "seg" });
-        seg.style.width = (p[key] / longest) * 100 + "%";
-        seg.style.background = `var(--${key})`;
-        seg.addEventListener("pointermove", (e) => showTip(e, num(p[key], 2) + " kW", `${name} ${partName(key, part, integrated)}`));
-        seg.addEventListener("pointerleave", hideTip);
-        bar.append(seg);
-      }
-      bar.setAttribute("role", "img");
-      bar.setAttribute("aria-label", `${name}: ` + PARTS.map(([k, t]) => `${partName(k, t, integrated)} ${num(p[k], 2)} kW`).join(", "));
-      return el("div", { className: "bar-row" }, el("span", {}, name), bar, el("strong", {}, num(p.total, 2) + " kW"));
-    }));
+    GhostBars.render($("bars"), GhostBars.powerRows(v.base, v.integrated), Math.max(v.base.total, v.integrated.total) * 1.02);
+    // 분리형에도 똑같이 쓰이는 값(유량, 농도, 팬 효율 등)을 바꾸면 기준선도 실제로 달라진다.
+    const first = Simple.at(Simple.DEPTH.base).base.total, movedBase = Math.abs(v.base.total - first) > 0.0005;
+    $("base-note").hidden = !movedBase;
+    $("base-note").textContent = `${"분리형에도 쓰이는 값이"} 바뀌어 기준선도 달라졌습니다 (분리형 합계 ${num(first, 2)} → ${num(v.base.total, 2)} kW).`;
     $("bar-table").replaceChildren(
       el("thead", {}, el("tr", {}, el("th", {}, "구성"), ...PARTS.map(([k, t]) => el("th", {}, k === "aeration" ? BOTH_AERATION : t)), el("th", {}, "합계"))),
       el("tbody", {}, ...rows.map(([name, p]) => el("tr", {}, el("th", {}, name), ...[...PARTS.map(([k]) => p[k]), p.total].map((x) => el("td", {}, num(x, 2)))))));
@@ -471,15 +581,15 @@
   function supplyAxis(v) {
     if (v.kla) {
       const max = v.kla.minKla * 1.2;
-      return { name: "산소전달계수(KLa)", title: "산소전달계수 KLa (h⁻¹" + (fixedContact() || throughLayer() ? `, ${klaVolumeText()} 기준)` : ")"), full: v.kla.minKla, max, now: state.kla, ticks: ticks(max),
+      return { name: "산소전달계수(KLa)", title: say("산소가 녹는 빠르기 (h⁻¹)", "산소전달계수 KLa (h⁻¹)"), full: v.kla.minKla, max, now: state.kla, ticks: ticks(max),
         text: (x) => num(x, x < 10 ? 1 : 0) + " h⁻¹", input: (x) => ({ kla: x }) };
     }
     if (v.pressure) {
       const max = 10;
-      return { name: "접촉부 산소전달 효율", title: "접촉부 산소전달 효율 (kg O₂/kWh) [가정]", full: max, max, now: state.contactEfficiency, ticks: ticks(max),
+      return { name: "접촉부 산소전달 효율", title: say("압력에 쓴 힘으로 녹는 산소 (kg O₂/kWh) [가정]", "접촉부 산소전달 효율 (kg O₂/kWh) [가정]"), full: max, max, now: state.contactEfficiency, ticks: ticks(max),
         text: (x) => num(x, 1) + " kg O₂/kWh", input: (x) => ({ contactEfficiency: x }) };
     }
-    return { name: "산소 분담률", title: "산소 분담률 (%)", full: 1, max: 1, now: state.oxygenShare, ticks: [0, 0.25, 0.5, 0.75, 1].map((s) => [s, num(s * 100) + "%"]),
+    return { name: "산소 분담률", title: say("합쳐서 얻는 산소의 비율 (%)", "산소 분담률 (%)"), full: 1, max: 1, now: state.oxygenShare, ticks: [0, 0.25, 0.5, 0.75, 1].map((s) => [s, num(s * 100) + "%"]),
       text: (x) => num(x * 100) + "%", input: (x) => ({ oxygenShare: x }) };
   }
 
@@ -532,7 +642,7 @@
         svg("text", { x: x(supply), y: m.top + h + 18, "text-anchor": "middle" }, text));
     }
     root.append(svg("text", { x: m.left + w / 2, y: m.top + h + 38, "text-anchor": "middle" }, axis.title),
-      svg("text", { x: 0, y: 12 }, "추가 압력손실 (Pa)"));
+      svg("text", { x: 0, y: 12 }, say("팬이 더 이겨야 할 압력 (Pa)", "추가 압력손실 (Pa)")));
 
     // 손익분기선. 분담률이 100%가 되는 지점에서 꺾이므로 그 점을 꼭 지나게 한다.
     const supplies = [];
@@ -613,8 +723,8 @@
   }
 
   // 3D 그림에 계산 결과를 알린다. 받는 쪽이 없거나 오류가 나도 계산 화면에는 영향이 없다.
-  function publish(ok, values) {
-    globalThis.SimResult = { ok, input: { ...state }, values,
+  function publish(ok, values, warnings = []) {
+    globalThis.SimResult = { ok, input: { ...state }, values, warnings,
       // 3D 그림의 수위(m, 연동하지 않으면 null)와 5번 형번의 풍속을 적어도 되는지
       drawing: { level: levelNow() ?? null, speedKnown: !linked() || Device.hasSpeed(device()) } };
     dispatchEvent(new Event("sim-result"));
@@ -622,6 +732,7 @@
 
   function render() {
     hideTip();
+    renderMine();
     const r = Judge.evaluate(state);
     const noLevel = visible(LEVEL_FIELD) && !Number.isFinite(state.level) ? [{ field: "level", message: "수위: 숫자를 입력해야 합니다" }] : [];
     const errors = [...r.errors, ...noLevel, ...rangeErrors()].filter((e, i, all) => all.findIndex((o) => o.field === e.field) === i);
@@ -636,37 +747,70 @@
     $("results").hidden = errors.length > 0;
     if (errors.length) {
       current = null;
-      $("input-error").querySelector("ul").replaceChildren(...errors.map((e) => el("li", {}, e.message)));
+      $("input-error").querySelector("ul").replaceChildren(...errors.map((e) => el("li", {}, Plain.TERMS[e.field] ? e.message.replace(/^[^:]*/, Plain.name(e.field)) : e.message)));
       $("mini").className = "";
-      $("mini").textContent = "";
+      $("mini").replaceChildren(el("strong", {}, "입력을 확인해 주세요"));
       publish(false, null);
       return;
     }
     current = r;
-    renderResult(r);
+    const warnings = renderResult(r);
     renderBars(r.values);
+    renderSpots(r.values);
+    renderUses(r.values);
+    renderTank(r.values);
     if ($("heatmap").clientWidth) renderHeatmap(r); // 결론 화면을 보는 동안에는 너비가 0이라 그리지 않는다
-    publish(true, r.values);
+    publish(true, r.values, warnings);
   }
 
-  $("fields").append(...GROUPS.map(([name, fields]) => el("fieldset", {}, el("legend", {}, name), ...fields.map(buildField))));
-  FIELDS[0].box.before(shareChoice);
-  LAYER_DEPTH.box.before(contactChoice);
-  FIELDS.find((f) => f.key === "concentration").box.before(loadChoice);
-  FIELDS.find((f) => f.key === "flow").box.after(deviceChoice);
-  LEVEL_FIELD.box.before(levelChoice);
-  followDevice(false);
+  // 선택 항목의 전문용어와 설명도 "자세히" 안에 둔다. 가정 시나리오의 경고는 겉에 남긴다.
+  const tuck = (choice) => {
+    const note = choice.querySelector("p");
+    choice.append(el("details", { className: "why" }, el("summary", {}, "자세히"), el("div", {}, el("p", {}, choice === shareChoice ? "KLa로 계산은 KLa와 접촉용적으로 산소 분담률을 구합니다. 직접 입력은 산소 분담률을 그대로 쓰고, 압력손실 연동은 추가 압력손실에 쓴 힘과 접촉부 산소전달 효율로 구합니다 [가정]." : ""), ...(choice === shareChoice ? [] : [note]))));
+  };
+  tuck(shareChoice);
+  tuck(contactChoice);
+  tuck(loadChoice);
+  tuck(deviceChoice);
+  tuck(levelChoice);
+  const byKey = (key) => FIELDS.find((f) => f.key === key);
+  FIELDS.forEach(buildField);
+  const boxes = (keys) => keys.map((key) => byKey(key).box);
+  const group = (name, title, note, ...children) => el("details", { className: "group " + name, open: name === "contact", "data-group": name },
+    el("summary", {}, word("strong", ...title), word("small", ...note)), ...boxes(Steps.GROUPS[name]), ...children);
+  const groups = [
+    group("fan", ["① 팬에 들어가는 값", "① 팬 동력에 들어가는 값"], ["공기의 양과 압력", "풍량과 압력손실"], deviceChoice),
+    group("aeration", ["② 공기 넣기에 들어가는 값", "② 폭기에 들어가는 값"], ["오염물과 산소", "산소요구량과 폭기 효율"], loadChoice),
+    group("contact", ["③ 합쳤을 때 들어가는 값", "③ 접촉에 들어가는 값"], ["물에 녹는 산소", "산소전달량"], shareChoice, contactChoice),
+    group("final", ["최종 줄에 들어가는 값", "최종 줄에 들어가는 값"], ["펌프와 전기요금", "펌프 전력과 요금"]),
+    group("other", ["전기 계산에 안 들어가는 값", "전력 계산에 안 들어가는 값"], ["수조와 물 높이", "반응조와 수위"], levelChoice),
+  ];
+  byKey("level").box.before(levelChoice);
+  byKey("contactEfficiency").box.after($("best")); // 물층 깊이와 KLa 바로 아래
+  $("fields").append(...groups);
+  // 자세히 화면에서는 한 번에 하나만 열린다. 계산 과정 화면에서는 카드 아래에 따로 놓이므로 그대로 둔다.
+  for (const g of groups) g.addEventListener("toggle", () => { if (g.open && g.parentNode === $("fields")) for (const o of groups) if (o !== g) o.open = false; });
+
+  /* 결과 탭: 하나씩만 보인다 */
+  for (const b of document.querySelectorAll("[data-tab]")) b.addEventListener("click", () => {
+    for (const o of document.querySelectorAll("[data-tab]")) o.setAttribute("aria-pressed", o === b);
+    for (const p of document.querySelectorAll("[data-panel]")) p.hidden = p.dataset.panel !== b.dataset.tab;
+  });
+  followDevice();
   showMode();
-  $("bar-legend").append(...PARTS.map(([key, name]) => {
-    const swatch = el("i", { className: "key" });
-    swatch.style.background = `var(--${key})`;
-    return el("li", {}, swatch, key === "aeration" ? BOTH_AERATION : name);
-  }));
   for (const b of document.querySelectorAll("[data-preset]")) b.addEventListener("click", () => applyPreset(b.dataset.preset));
   FIELDS.forEach((f) => syncField(f));
   $("load-error").hidden = true;
-  $("app").hidden = false;
+  $("app").hidden = $("mine").hidden = false;
+  new ResizeObserver(() => document.body.style.setProperty("--mine", $("mine").offsetHeight + "px")).observe($("mine")); // 아래에 고정되는 판정 줄의 자리
   render();
+  addEventListener("words-change", () => {
+    lives.forEach((set) => set());
+    showMode();
+    FIELDS.forEach((f) => syncField(f));
+    render();
+  });
+  addEventListener("resize", renderMine);
   let lastWidth = $("heatmap").clientWidth;
   new ResizeObserver(() => {
     const width = $("heatmap").clientWidth;
