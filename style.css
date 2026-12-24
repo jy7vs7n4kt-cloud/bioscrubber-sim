@@ -2,7 +2,7 @@
   color-scheme: light;
   --page: #f4f5f5; --surface: #fff; --ink: #191919; --ink-2: #5c5c5c;
   --grid: #e7e7e7; --axis: #c2c2c2; --accent: #2370cd;
-  --fan: #257de0; --pump: #f47230; --aeration: #00b894;
+  --fan: #257de0; --pump: #f47230; --aeration: #00b894; --contact: #8a4fc0;
   --green: #7fcf8b; --yellow: #fde08a; --red: #e58580;
 }
 * { box-sizing: border-box; }
@@ -62,6 +62,9 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bo
 #verdict-icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 1.375rem; font-weight: 700; }
 #verdict-label { display: block; font-size: 1.625rem; line-height: 1.2; }
 #verdict-rule { font-size: .875rem; }
+#range { margin: 0 0 16px; padding: 12px 14px; border: 2px solid var(--ink); border-radius: 6px; font-size: .875rem; }
+#range strong { font-size: 1.0625rem; }
+#range ul { margin: 4px 0 0; padding-left: 20px; }
 .figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 20px; margin: 0; }
 .figures.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .figures dt { font-size: .8125rem; color: var(--ink-2); }
@@ -79,6 +82,7 @@ section .figures + h2, h2.sub { margin-top: 20px; }
 .legend li { display: flex; align-items: center; gap: 6px; }
 .key { width: 12px; height: 12px; border-radius: 3px; }
 .key.line { height: 0; width: 20px; border-radius: 0; border-top: 2px solid var(--ink); }
+.key.hatch { border: 1px solid var(--ink); background: repeating-linear-gradient(45deg, #fff 0 2px, var(--ink) 2px 3px); }
 .key.dot { border-radius: 50%; border: 3px solid var(--ink); background: #fff; }
 .bar-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) 72px; gap: 10px; align-items: center; margin-bottom: 10px; font-size: .875rem; }
 .bar { display: flex; height: 24px; }
@@ -102,6 +106,9 @@ footer h2 { margin-top: 12px; }
 footer ul { margin: 0; padding-left: 20px; max-width: 52rem; font-size: .875rem; }
 .disclaimer { margin: 0; font-size: 1.0625rem; font-weight: 700; }
 #mini { display: none; }
+#scenario { position: sticky; top: 0; z-index: 4; max-width: 1280px; margin: 0 auto 16px; padding: 9px 14px; border: 2px solid #6b4a00; border-radius: 6px; background: #fff6dc; font-size: .9375rem; }
+#scenario strong { margin-right: 6px; }
+.note.strong { margin: 0 0 10px; font-weight: 700; color: #6b4a00; }
 
 /* 3D 개념도 */
 .output { display: grid; gap: 16px; min-width: 0; }
@@ -127,15 +134,55 @@ footer ul { margin: 0; padding-left: 20px; max-width: 52rem; font-size: .875rem;
 #dims-table td, #dims-table th { text-align: left; white-space: normal; }
 #dims-table .kind { padding-top: 14px; font-weight: 700; }
 
+/* 결론 화면 */
+#screens { max-width: 1280px; margin: 0 auto 16px; }
+.concluding #mini { display: none !important; } /* 계산 화면의 판정이라 여기서는 숨긴다 */
+#conclusion { min-width: 0; }
+#conclusion > .bar3d { margin-top: 0; }
+.presets { flex-wrap: wrap; }
+#paths-table { margin-bottom: 12px; }
+.presets button { max-width: 100%; white-space: normal; }
+#c-body { display: grid; gap: 16px; }
+#c-body > * { min-width: 0; margin: 0; }
+#c-body h2 { font-size: 1.25rem; }
+#c-body h3 { font-size: 1rem; margin: 16px 0 6px; }
+#c-range { padding: 12px 14px; border: 2px solid var(--ink); border-radius: 6px; }
+#c-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+#c-shots > p { grid-column: 1 / -1; margin: 0; }
+#c-shots figure { margin: 0; }
+#c-shots img { display: block; width: 100%; aspect-ratio: 8 / 5; border: 1px solid var(--grid); border-radius: 6px; }
+#c-shots figcaption { margin-top: 4px; font-weight: 600; }
+#c-table, #c-dense { font-size: 1rem; margin-bottom: 16px; overflow-wrap: normal; } /* 숫자가 중간에서 끊기지 않게 한다 */
+#c-table td, #c-dense td, #c-dense th { white-space: normal; }
+#c-table .total > * { font-weight: 700; border-top: 2px solid var(--axis); }
+#c-body .figures dd { font-size: 1.75rem; }
+.c-share .bar, .c-share .seg { height: 36px; }
+.c-parts { display: flex; flex-wrap: wrap; gap: 4px 24px; list-style: none; margin: 8px 0 0; padding: 0; }
+.c-parts li { display: flex; align-items: center; gap: 6px; }
+.c-parts strong { font-size: 1.375rem; }
+#c-options { list-style: none; margin: 0; padding: 0; }
+#c-options li { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr) 170px; gap: 4px 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--grid); }
+.c-name small { display: block; color: var(--ink-2); font-size: .8125rem; }
+.c-value { font-size: 1.125rem; text-align: right; }
+.c-open { margin: 0; font-size: 1.0625rem; }
+main.no-inputs { grid-template-columns: minmax(0, 1fr); }
+main.no-inputs .inputs { display: none; }
+
 @media (max-width: 960px) {
   body { padding: 14px; }
   main { grid-template-columns: minmax(0, 1fr); }
+  #scenario { position: static; } /* 좁은 화면에서는 위에 고정된 #mini에 함께 적는다 */
   /* 입력을 움직이는 동안에도 판정이 보이도록 위에 고정한다 */
   #mini:not(:empty) { display: block; position: sticky; top: 0; z-index: 4; margin: 0 -14px 14px; padding: 9px 14px; font-size: .875rem; font-weight: 600; border-bottom: 1px solid var(--axis); }
 }
 @media (max-width: 520px) {
   #view3d-canvas { height: 360px; }
   .card { padding: 14px; }
+  #c-shots { grid-template-columns: minmax(0, 1fr); }
+  #c-table, #c-dense, #paths-table { font-size: .75rem; }
+  #c-table th, #c-table td, #c-dense th, #c-dense td, #paths-table th, #paths-table td { padding: 6px 2px; white-space: normal; }
+  #c-options li { grid-template-columns: minmax(0, 1fr) auto; }
+  #c-options .c-name { grid-column: 1 / -1; }
   .figures, .figures.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .presets button { white-space: normal; }
   .bar-row { grid-template-columns: 56px minmax(0, 1fr) 64px; gap: 6px; }

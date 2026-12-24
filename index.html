@@ -12,16 +12,23 @@
   <p>유수식 세정집진기에 활성슬러지를 합친 일체형이, 별도 폭기조를 둔 기존 구성보다 전기를 덜 쓰는지 봅니다. 대상 장치는 수평형 나선 가이드 베인 세정집진기입니다.</p>
 </header>
 
-<p id="load-error" class="card">화면을 시작하지 못했습니다. calc.js, judge.js, app.js, style.css가 index.html과 같은 폴더에 있는지 확인하세요.</p>
+<p id="load-error" class="card">화면을 시작하지 못했습니다. calc.js, judge.js, device.js, app.js, style.css가 index.html과 같은 폴더에 있는지 확인하세요.</p>
+
+<nav id="screens" class="bar3d" aria-label="화면" hidden>
+  <button type="button" data-screen="calc" aria-pressed="true">계산 화면</button>
+  <button type="button" data-screen="conclusion" aria-pressed="false">결론 화면</button>
+</nav>
 
 <div id="mini" aria-hidden="true"></div>
+<p id="scenario" role="status" hidden><strong>가정 시나리오</strong> 효율은 이 장치에서 측정된 값이 아님</p>
 
 <main id="app" hidden>
   <section class="card inputs" aria-label="입력">
     <div class="presets" role="group" aria-label="프리셋">
       <button type="button" data-preset="default">기본값</button>
       <button type="button" data-preset="flow10000">10,000 m³/h</button>
-      <button type="button" data-preset="feedFactory">사료공장 실측</button>
+      <button type="button" data-preset="feedFactory">사료공장 악취 (환산)</button>
+      <button type="button" data-preset="dusty">분진 많은 경우 (2,000 mg/m³, 가정)</button>
     </div>
     <p class="note">누르면 모든 입력이 그 프리셋의 값으로 바뀝니다.</p>
     <div id="fields"></div>
@@ -34,6 +41,12 @@
     </section>
 
     <div id="results">
+      <section id="paths" class="card" aria-labelledby="paths-title" hidden>
+        <h2 id="paths-title">접촉 방식에 따른 결과 비교</h2>
+        <div class="scroll"><table id="paths-table"></table></div>
+        <p class="note strong">"물층 통과"는 문헌으로 확인된 구조가 아니라 팀의 가정입니다. 장치 자료에서 가스는 내통 바닥과 수면 사이를 지납니다.</p>
+        <p class="note" id="paths-note"></p>
+      </section>
       <section class="card" aria-label="판정 결과">
         <div id="verdict" aria-live="polite">
           <span id="verdict-icon" aria-hidden="true"></span>
@@ -42,6 +55,8 @@
             <span id="verdict-rule"></span>
           </div>
         </div>
+        <div id="range" role="status" hidden><strong>⚠ 이 조합은 장치의 운전 범위를 벗어남</strong><ul></ul></div>
+        <p id="layer-warn" class="note strong" role="status" hidden></p>
         <dl class="figures">
           <div><dt>순절감 전력</dt><dd id="net"></dd></div>
           <div><dt>절감률</dt><dd id="rate"></dd></div>
@@ -71,6 +86,22 @@
         <p class="note" id="kla-basis"></p>
       </section>
 
+      <section id="pressure" class="card" aria-label="압력손실 연동으로 계산한 산소 분담률" hidden>
+        <h2>압력손실 연동 (가정 시나리오)</h2>
+        <p class="note strong">효율은 이 장치에서 측정된 값이 아님</p>
+        <dl class="figures">
+          <div><dt>추가 수력 동력</dt><dd id="pr-hydraulic"></dd></div>
+          <div><dt>산소전달량</dt><dd id="pr-transfer"></dd></div>
+          <div><dt>계산된 분담률</dt><dd id="pr-share"></dd></div>
+          <div><dt>절감에 필요한 최소 효율</dt><dd id="pr-min"></dd></div>
+          <div><dt>가장 유리한 추가 압력손실</dt><dd id="pr-best"></dd></div>
+          <div><dt id="pr-kla-label"></dt><dd id="pr-kla"></dd></div>
+        </dl>
+        <p class="note" id="pr-capped" hidden></p>
+        <p class="note">추가 압력손실이 늘면 팬 전력과 산소전달량이 함께 늘어납니다. 분담률이 100%가 된 뒤에는 압력을 더 써도 폭기 전력이 줄지 않습니다. 환산한 KLa가 Zhang 2019의 43.3보다 훨씬 크면 현실에서 어려운 효율일 수 있습니다.</p>
+        <p class="note">기존 압력손실에서 이미 일어나는 산소전달은 넣지 않았습니다. 이유는 아래 주요 가정에 있습니다.</p>
+      </section>
+
       <section id="tank" class="card" aria-label="수조 부피 확인">
         <p id="tank-title"></p>
         <dl class="figures">
@@ -96,6 +127,7 @@
           <li><i class="key red"></i>손실</li>
           <li><i class="key line"></i>손익분기선</li>
           <li><i class="key dot"></i>현재 위치</li>
+          <li id="hatch-key"><i class="key hatch"></i>운전 범위 밖</li>
         </ul>
         <div id="heatmap"></div>
         <p class="note" id="heat-note"></p>
@@ -143,7 +175,7 @@
         </div>
         <p id="view3d-notes" class="warn3d" aria-live="polite"></p>
         <p class="note">보라색은 배기가스, 파란 점은 수면 충돌로 튄 물방울, 파란 물결은 수막, 흰 점은 폭기 기포입니다. 움직임은 경로를 보여 주려고 그린 것으로 실제보다 느리고, 크기와 개수는 실제 값이 아닙니다.</p>
-        <p class="note">끌면 돌아가고, 그림을 한 번 누른 뒤 휠을 굴리면 확대됩니다. 수위는 그림에만 쓰며 전력 계산에는 영향을 주지 않습니다. 치수선은 문헌이 실선, 계산이 긴 점선, 가정이 짧은 점선입니다.</p>
+        <p class="note">끌면 돌아가고, 그림을 한 번 누른 뒤 휠을 굴리면 확대됩니다. 수위는 그림과 통로 풍속 경고에만 쓰며 전력 계산에는 영향을 주지 않습니다. 치수선은 문헌이 실선, 계산이 긴 점선, 가정이 짧은 점선입니다.</p>
       </div>
       <details id="dims" hidden>
         <summary>치수와 근거 보기</summary>
@@ -152,40 +184,103 @@
       </details>
     </section>
   </div>
+
+  <div id="conclusion" hidden>
+    <div class="bar3d"><button type="button" id="c-inputs" aria-expanded="true">입력칸 숨기기</button></div>
+    <section id="c-error" class="card" role="alert" hidden>
+      <h2>입력을 확인해 주세요</h2>
+      <ul></ul>
+    </section>
+    <div id="c-body">
+      <p id="c-range" role="status" hidden><strong>⚠ 이 조합은 장치의 운전 범위를 벗어남</strong></p>
+      <section class="card" aria-labelledby="c-title1">
+        <h2 id="c-title1">1. 분리형과 조건을 맞춘 일체형</h2>
+        <p class="note">일체형의 조건: 수조 = 필요 반응조 부피, 추가 압력손실 0 Pa, 추가 펌프 0 kW [가정]. 추가 압력손실이 0인 것은 두 공정의 세정집진장치가 같다고 보기 때문입니다. "일체형 조건"과 수조 부피 입력은 이 화면에 쓰지 않습니다.</p>
+        <div id="c-shots">
+          <figure><img id="c-img-separate" alt="분리형의 3D 개념도"><figcaption id="c-cap-separate"></figcaption></figure>
+          <figure><img id="c-img-integrated" alt="조건을 맞춘 일체형의 3D 개념도"><figcaption id="c-cap-integrated"></figcaption></figure>
+          <p class="note"><strong>개념도이며 유동 해석(CFD) 결과가 아님.</strong> 두 그림의 배율과 각도는 같습니다. 장치는 유량과 상관없이 5번 형번 한 대로 그리며, 수조의 모양은 [가정]입니다. 일체형의 보조 폭기는 수면 접촉 KLa 5 h⁻¹ 기준으로 그렸습니다. <span id="c-shot-limit" hidden></span></p>
+        </div>
+        <p id="c-shot-fail" class="note" hidden>3D 그림을 표시할 수 없습니다. 아래 숫자는 그대로 쓸 수 있습니다.</p>
+        <div class="scroll"><table id="c-table"></table></div>
+        <p class="note strong">"물층 통과"는 문헌으로 확인된 구조가 아니라 팀의 가정입니다. 장치 자료에서 가스는 내통 바닥과 수면 사이를 지납니다.</p>
+        <p class="note" id="c-basis"></p>
+      </section>
+      <section class="card" aria-labelledby="c-title2">
+        <h2 id="c-title2">2. 전력 구성과 산소 공급</h2>
+        <h3>분리형의 전력 구성</h3>
+        <div id="c-power" class="c-share"></div>
+        <h3>일체형의 산소 공급</h3>
+        <p class="note" id="c-oxygen-surface-title"></p>
+        <div id="c-oxygen-surface" class="c-share"></div>
+        <p class="note" id="c-oxygen-layer-title"></p>
+        <div id="c-oxygen-layer" class="c-share"></div>
+        <p class="note">두 막대는 각 KLa 구간의 가장 큰 값으로 그렸습니다 [가정].</p>
+      </section>
+      <section class="card" aria-labelledby="c-title3">
+        <h2 id="c-title3">3. 방법별 절감 전력</h2>
+        <ul id="c-options"></ul>
+        <p class="note">모두 분리형의 합계와 비교한 값이며, 한 번에 한 가지만 바꿨습니다. 막대의 옅은 부분은 KLa 구간의 아래 끝과 위 끝 사이입니다.</p>
+      </section>
+      <section class="card" aria-labelledby="c-title5">
+        <h2 id="c-title5">4. 농도에 따른 차이</h2>
+        <div class="scroll"><table id="c-dense"></table></div>
+        <p class="note">2,000 mg/m³는 분진이 많은 경우를 보려고 정한 값이며 배가스에서 잰 값이 아닙니다 [가정]. 이때의 환산계수 0.5는 곡물 분진 성분으로 계산한 값입니다(범위 0.28~0.72).</p>
+      </section>
+      <section class="card" aria-labelledby="c-title4">
+        <h2 id="c-title4">5. 계산하지 않은 것</h2>
+        <p class="c-open">분진과 슬러지가 한 수조에 섞여 생기는 막힘은 이번에 계산하지 않았으며, 확인이 필요합니다.</p>
+        <p class="c-open">기존 공정의 세정수도 같은 접촉으로 산소를 얻지만 계산에 넣지 않았습니다.</p>
+      </section>
+    </div>
+  </div>
 </main>
 
 <footer class="card">
   <p class="disclaimer">개념 수준의 계산이며 실험값이 아님</p>
   <h2>주요 가정</h2>
   <ul>
-    <li>산소요구량은 포집된 유기물 1 kg당 0.8 kg O₂로 봅니다 [가정].</li>
-    <li>BOD 부하도 포집 유기물 × 0.8로 봅니다 [가정]. 폭기 전력과 같은 가정을 쓰기 위해서입니다.</li>
-    <li>BOD 부하를 직접 입력하면 BOD 1 kg당 산소 1 kg이 든다고 봅니다 [가정]. 배가스로 계산할 때와 같은 비율입니다.</li>
+    <li>산소요구량은 포집된 유기물 1 kg당 0.8 kg O₂로 봅니다 [가정]. "분진 많은 경우"는 곡물 분진 성분으로 계산한 0.5를 씁니다.</li>
+    <li>BOD 부하도 포집 유기물에 같은 계수를 곱한 값으로 봅니다 [가정]. 폭기 전력과 같은 가정을 쓰기 위해서입니다.</li>
+    <li>BOD 부하를 직접 입력하면 BOD 1 kg당 산소 1 kg이 든다고 봅니다 [가정]. 배가스로 계산할 때와 같은 비율입니다. 표준 활성슬러지의 평균 산소요구량 0.7~1.0 kg O₂/kg BOD₅(질산화 제외, von Sperling 2007, 표 3.1, 69쪽)의 상한이라, 이 범위에서 폭기 전력을 가장 크게 잡은 값입니다. 질산화를 포함하면 1.1~1.5로 더 커지지만, 여기서는 질산화를 계산하지 않습니다.</li>
     <li>포집된 유기물이 전부 물에서 분해된다고 봅니다. 덜 분해되면 일체형의 이득이 과대평가됩니다.</li>
     <li>포집률 0.90은 분진 집진효율 가정값입니다. 가스상 유기물이 덜 잡히면 일체형의 이득도 작아집니다.</li>
     <li>일체형의 폭기 전력은 기액접촉으로 부족한 산소를 채우는 "보조 폭기"입니다.</li>
+    <li>가스가 가이드 베인을 지나 물층을 통과한다는 것은 문헌으로 확인된 구조가 아니라 팀의 가정입니다 [가정]. 장치 자료에서 가스는 내통 바닥과 수면 사이를 지납니다. 그래서 수면 접촉과 물층 통과의 결과를 항상 함께 보여 줍니다.</li>
+    <li>추가 압력손실은 0 Pa에서 시작합니다. 기존 공정과 일체형의 세정집진장치가 같아 압력손실도 같다고 보기 때문입니다 [가정]. 일체형의 저항이 늘어난다면 입력칸에 넣어 확인할 수 있습니다.</li>
+    <li>물층 통과의 KLa는 Voinov 2013의 값이며, 고리형 날개, 지름 300 mm, 깨끗한 물 조건입니다. 나선형 날개에서 KLa를 직접 잰 문헌은 없습니다.</li>
+    <li>물층 32 mm의 정수두는 약 314 Pa입니다. 32 mm는 Voinov 2013의 층 높이 40 mm(가스 포함)를 물만의 깊이로 바꾼 값입니다 [가정]. 정수두만으로 따져도 압력손실 620~980 Pa에 맞는 물층은 63~100 mm보다 얕습니다. 비교: 물층을 통과하는 다른 구조의 장치(Lee 2008, 1086쪽)에서 잰 압력손실은 110~120 mmH₂O(약 1,080~1,180 Pa)로, 이 장치의 저항 상한 약 981 Pa보다 큽니다.</li>
+    <li>물층 통과의 접촉용적은 물층이 장치를 위에서 본 넓이를 전부 덮는다고 본 최댓값입니다. 기존 공정의 세정수도 같은 접촉으로 산소를 얻지만 계산에 넣지 않았습니다.</li>
     <li>산소 분담률과 추가 압력손실은 실제로는 서로 연결됩니다. 직접 입력한 분담률을 달성할 수 있는지는 판정하지 않습니다.</li>
     <li>KLa는 물 부피당 값이라, 접촉 면적을 그대로 두고 수조 부피만 키우면 KLa가 낮아집니다. "접촉부 고정"은 KLa × 수조 부피가 일정하다고 보는 비교용 가정이며, 실제 장치의 성능 예측이 아닙니다 [가정]. "독립 입력"에서 부피를 키울 때는 KLa도 다시 정해야 합니다.</li>
-    <li>KLa와 추가 압력손실은 자동으로 연결되지 않습니다. KLa를 높이는 데 드는 압력손실이나 펌프 전력은 따로 입력해야 합니다.</li>
-    <li>KLa와 용존산소는 청수 기준입니다. 슬러지가 있는 물에서는 KLa가 더 낮을 수 있어 분담률이 과대평가될 수 있습니다.</li>
+    <li>KLa 방식에서는 KLa와 추가 압력손실이 자동으로 연결되지 않습니다. KLa를 높이는 데 드는 압력손실이나 펌프 전력은 따로 입력해야 합니다.</li>
+    <li>기존 압력손실 800 Pa에서 이미 일어나는 산소전달은 압력손실 연동에 넣지 않았습니다. 수면 접촉의 KLa(5 h⁻¹)로 추정하면 분담률 약 1.3%(보정계수 0.5), 에너지 효율로 추정하면 최대 100%까지 나올 수 있습니다(효율이 약 0.65 kg O₂/kWh면 100%). 두 방법의 차이가 커서 실측 없이는 정할 수 없습니다.</li>
+    <li>압력손실 연동은 가정 시나리오입니다. 접촉부 산소전달 효율은 이 장치에서 측정된 값이 아니며, 일정하다고 가정했지만 실제로는 동력이 늘수록 낮아질 수 있습니다 [가정].</li>
+    <li>KLa와 포화 용존산소는 깨끗한 물 기준이며, 슬러지가 섞인 물의 KLa는 보정계수 0.5를 곱해 낮춥니다 [가정]. 이 장치에서 잰 보정계수가 아닙니다.</li>
     <li>기존 구성의 세정수 이송 펌프는 0 kW로 봅니다 [가정]. 유수식은 순환 펌프가 없는 구조입니다.</li>
+    <li>형번 연동을 켜면 제조사의 풍량 적용 범위와 저항 상한, 통로 풍속 11~16 m/s [문헌]를 벗어난 조합을 알립니다. 계산과 판정 색은 그대로 보여 줍니다. 통로 풍속은 치수를 추정한 5번 형번만 계산합니다.</li>
     <li>팬 전력에는 세정집진기 압력손실만 넣었고, 덕트 등은 뺐습니다.</li>
     <li>색 판정의 노란색 폭은 절감률 ±2%입니다 [가정].</li>
     <li>수조 부피 0.53 m³는 반응조로 설계된 부피가 아닙니다. 장치의 수조 보유 수량(정기 교체 수량)이며, 일체형에서 이 물을 그대로 반응조로 쓴다고 가정한 시작값입니다 [가정].</li>
+    <li>형번 연동을 켜면 유량에 맞는 제조사 형번을 고르고, 수조 부피와 접촉부 고정의 기준 부피를 그 형번의 보유 수량으로 바꿉니다. 33,000 m³/h를 넘으면 같은 형번 여러 대로 나눕니다 [가정].</li>
     <li>용적부하는 하루 24시간 가동으로 계산합니다. 수조 경고는 기준값과의 비교일 뿐, 처리 성능을 보장하지 않습니다.</li>
     <li>3D 그림은 개념도이며 유동 해석(CFD) 결과가 아닙니다. 계산값과 가정값 치수는 문헌 설계 기준에 따른 추정 치수이고, 장치는 유량과 상관없이 5번 형번 한 대로 그립니다.</li>
     <li>암모니아 질산화에 드는 산소는 들어 있지 않습니다.</li>
   </ul>
-  <p class="note">[문헌]은 자료에 있는 값, [가정]은 직접 정한 값, [원문 미확인]은 아직 원문을 확인하지 못한 값입니다. 슬라이더로 바꾼 값은 [가정]으로 표시됩니다. 자세한 출처는 docs/상수_출처표.md에 있습니다.</p>
+  <p class="note">[문헌]은 자료에 있는 값, [가정]은 직접 정한 값입니다. 슬라이더로 바꾼 값은 [가정]으로 표시됩니다. 자세한 출처는 docs/상수_출처표.md에 있습니다.</p>
 </footer>
 
 <div id="tooltip" hidden></div>
 <script src="calc.js"></script>
 <script src="judge.js"></script>
+<script src="dims3d.js"></script>
+<script src="device.js"></script>
 <script src="app.js"></script>
 <!-- 아래는 3D 그림용. 없어도 계산 화면은 동작한다. -->
 <script src="lib/three.js"></script>
-<script src="dims3d.js"></script>
 <script src="view3d.js"></script>
+<!-- 결론 화면. 없어도 계산 화면은 동작한다. -->
+<script src="conclusion.js"></script>
+<script src="conclusion-view.js"></script>
 </body>
 </html>

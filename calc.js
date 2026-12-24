@@ -25,10 +25,15 @@
 
   // 산소 분담률을 KLa로 계산할 때만 쓰는 입력. shareMode가 없으면 "direct"(분담률 직접 입력)로 본다.
   const KLA_DEFAULTS = Object.freeze({
-    shareMode: "direct", // "direct" 또는 "kla"
+    shareMode: "direct", // "direct", "kla" 또는 "pressure"(압력손실 연동)
     kla: 5,              // 산소전달계수, h⁻¹ [가정]
     doSaturation: 9.09,  // 포화 용존산소, mg/L. 20℃ 청수 [가정]
     doOperating: 2.0,    // 유지 용존산소, mg/L [가정]
+  });
+
+  // 압력손실 연동(가정 시나리오)에서만 쓰는 입력. 이 장치에서 측정된 값이 아니다.
+  const PRESSURE_DEFAULTS = Object.freeze({
+    contactEfficiency: 2.5, // 접촉부 산소전달 효율, kg O₂/kWh (수력 동력 기준) [가정]. 기본값에서 손익분기가 되는 값
   });
 
   // BOD 부하를 직접 넣을 때만 쓰는 입력. loadMode가 없으면 "gas"(배가스로 계산)로 본다.
@@ -39,14 +44,28 @@
   // 직접 입력한 BOD 1 kg당 산소요구량, kg O₂/kg BOD [가정]. 배가스 계산도 두 값에 같은 0.8을 쓰므로 1:1이다.
   const OXYGEN_PER_BOD = 1;
 
-  // 접촉부 고정: 입력한 KLa를 이 부피에서의 값으로 본다 [가정], m³
+  // 접촉부 고정: 입력한 KLa를 이 부피에서의 값으로 본다 [가정], m³. klaReferenceVolume을 넣으면 그 값을 쓴다.
   const KLA_REFERENCE_VOLUME = 0.53;
+
+  // 물층 통과(팀의 가정)에서만 쓰는 입력. klaVolumeMode가 "contactVolume"이면 수조 부피 대신 유효 접촉용적으로 계산한다.
+  const LAYER_DEFAULTS = Object.freeze({
+    layerDepth: 32,    // 물만의 깊이, mm. Voinov 2013의 층 높이 40 mm(가스 포함)를 물만의 깊이로 바꾼 값 [가정]
+    layerArea: 2.0565, // 장치를 위에서 본 넓이, m². 5번 형번 2.285 × 0.9
+    kla: 120,          // 산소전달계수의 시작값, h⁻¹. 문헌 구간의 하한 [가정]
+  });
+  const MIXED_LIQUOR_ALPHA = 0.5; // 혼합액 산소전달 보정계수의 화면 시작값 [가정]. alpha를 지정하지 않으면 1(청수)로 계산한다
+  const WATER_HEAD = 9.81;        // 물 깊이 1 mm당 정수두, Pa
+
+  // 물층 깊이(mm)와 넓이(m²)로 접촉용적(m³)과 정수두(Pa)를 구한다. 물층이 넓이를 다 덮는다고 본 최댓값이다.
+  const waterLayer = (depth, area) => ({ volume: (depth / 1000) * area, head: WATER_HEAD * depth });
+  const layerDepthOf = (volume, area) => (volume / area) * 1000; // 접촉용적을 직접 넣었을 때의 깊이, mm
 
   // 기본값과 다른 항목만 적는다. 화면에는 presetInput으로 전체 입력을 넣는다.
   const PRESETS = Object.freeze({
     default: Object.freeze({}),
     flow10000: Object.freeze({ flow: 10000 }),
-    feedFactory: Object.freeze({ flow: 36000, concentration: 71.5 }), // 임지영 2018
+    feedFactory: Object.freeze({ flow: 36000, concentration: 71.5 }), // 임지영 2018의 악취 성분을 환산해 더한 값
+    dusty: Object.freeze({ concentration: 2000, oxygenCoeff: 0.5 }), // 분진이 많은 경우 [가정]
   });
 
   // 프리셋의 전체 입력. 누르기 전의 입력과 상관없이 항상 같은 값이다.
@@ -80,6 +99,10 @@
     doOperating: { label: "유지 용존산소" },
   };
 
+  const PRESSURE_RULES = {
+    contactEfficiency: { label: "접촉부 산소전달 효율" },
+  };
+
   const LOAD_RULES = {
     bodDaily: { label: "BOD 부하", positive: true },
   };
@@ -97,6 +120,10 @@
       delete rules.oxygenShare;
       Object.assign(rules, KLA_RULES);
     }
+    if (mode === "pressure") {
+      delete rules.oxygenShare;
+      Object.assign(rules, PRESSURE_RULES);
+    }
     if (loadMode === "bod") {
       for (const field of ["concentration", "captureRate", "oxygenCoeff"]) delete rules[field];
       Object.assign(rules, LOAD_RULES);
@@ -107,11 +134,20 @@
   function validate(input) {
     const errors = [];
     const mode = modeOf(input);
-    if (mode !== "direct" && mode !== "kla") errors.push({ field: "shareMode", message: "분담률 입력 방식: direct 또는 kla여야 합니다" });
+    if (!["direct", "kla", "pressure"].includes(mode)) errors.push({ field: "shareMode", message: "분담률 입력 방식: direct, kla 또는 pressure여야 합니다" });
     const loadMode = loadModeOf(input);
     if (loadMode !== "gas" && loadMode !== "bod") errors.push({ field: "loadMode", message: "유기물 부하 입력 방식: gas 또는 bod여야 합니다" });
-    if (mode === "kla" && !["independent", "fixedContact"].includes(klaVolumeModeOf(input))) {
-      errors.push({ field: "klaVolumeMode", message: "수조 부피와 KLa의 관계: independent 또는 fixedContact여야 합니다" });
+    if (mode === "kla" && !["independent", "fixedContact", "contactVolume"].includes(klaVolumeModeOf(input))) {
+      errors.push({ field: "klaVolumeMode", message: "수조 부피와 KLa의 관계: independent, fixedContact 또는 contactVolume이어야 합니다" });
+    }
+    if (mode === "kla" && klaVolumeModeOf(input) === "contactVolume" && !(Number.isFinite(input.contactVolume) && input.contactVolume > 0)) {
+      errors.push({ field: "contactVolume", message: "유효 접촉용적: 0보다 큰 숫자여야 합니다" });
+    }
+    if (mode === "kla" && input.alpha !== undefined && !(Number.isFinite(input.alpha) && input.alpha > 0 && input.alpha <= 1)) {
+      errors.push({ field: "alpha", message: "혼합액 보정계수: 0보다 크고 1 이하인 숫자여야 합니다" });
+    }
+    if (mode === "kla" && input.klaReferenceVolume !== undefined && !(Number.isFinite(input.klaReferenceVolume) && input.klaReferenceVolume > 0)) {
+      errors.push({ field: "klaReferenceVolume", message: "접촉부 고정의 기준 부피: 0보다 큰 숫자여야 합니다" });
     }
     for (const [field, rule] of Object.entries(rulesFor(mode, loadMode))) {
       const value = input ? input[field] : undefined;
@@ -150,8 +186,10 @@
   // KLa와 수조 부피로 산소 분담률을 계산한다.
   // 접촉부 고정이면 KLa × 부피가 일정하므로 산소전달량을 기준 부피로 계산한다. 최소 KLa도 기준 부피에서의 값이 된다.
   function shareFromKla(i, oxygenDemand) {
-    const klaVolume = klaVolumeModeOf(i) === "fixedContact" ? KLA_REFERENCE_VOLUME : i.tankVolume; // 입력한 KLa가 뜻하는 부피, m³
-    const perKla = ((i.doSaturation - i.doOperating) * klaVolume) / 1000; // KLa 1 h⁻¹당 산소전달량, kg O₂/h
+    // 산소전달량 = 보정계수 × KLa × (포화 − 유지 용존산소) × 접촉용적. 접촉부 고정은 접촉용적이 기준 부피인 경우다.
+    const volumeMode = klaVolumeModeOf(i);
+    const klaVolume = volumeMode === "contactVolume" ? i.contactVolume : volumeMode === "fixedContact" ? i.klaReferenceVolume ?? KLA_REFERENCE_VOLUME : i.tankVolume; // 입력한 KLa가 뜻하는 부피, m³
+    const perKla = ((i.alpha ?? 1) * (i.doSaturation - i.doOperating) * klaVolume) / 1000; // KLa 1 h⁻¹당 산소전달량, kg O₂/h
     const transfer = i.kla * perKla; // kg O₂/h
     // 산소요구량이 0이면 나눌 수 없고 분담할 산소도 없으므로 0%로 둔다.
     const rawShare = oxygenDemand > 0 ? transfer / oxygenDemand : 0;
@@ -162,6 +200,36 @@
       share: Math.min(1, rawShare),
       capped: rawShare > 1 + 1e-9,       // 소수 오차로 정확히 100%가 "제한됨"이 되지 않게 한다
       minKla: oxygenDemand / perKla,     // 분담률 100%에 필요한 최소 KLa, h⁻¹
+    };
+  }
+
+  // 압력손실 연동 [가정]: 추가 압력손실로 쓴 수력 동력에 효율을 곱해 산소전달량을 구한다.
+  // 기존 압력손실에서 이미 일어나는 산소전달은 넣지 않는다.
+  function shareFromPressure(i, oxygenDemand) {
+    const hydraulic = (i.flow * i.addedPressure) / 3600000; // 수력 동력, kW (팬 효율로 나누기 전)
+    const transfer = hydraulic * i.contactEfficiency;       // kg O₂/h
+    const rawShare = oxygenDemand > 0 ? transfer / oxygenDemand : 0;
+    // 같은 산소전달량을 KLa로 바꾼 값. 용존산소는 기본값, 부피는 접촉부의 기준 부피를 쓴다.
+    const perKla = ((KLA_DEFAULTS.doSaturation - KLA_DEFAULTS.doOperating) * (i.klaReferenceVolume ?? KLA_REFERENCE_VOLUME)) / 1000;
+    return { hydraulic, transfer, rawShare, share: Math.min(1, rawShare), capped: rawShare > 1 + 1e-9, equivalentKla: transfer / perKla };
+  }
+
+  // 압력손실 연동의 손익분기. 압력과 분담률이 함께 움직이므로 다른 방식과 따로 구한다.
+  function pressureLimits(i, oxygenDemand, aeration) {
+    const E = i.contactEfficiency, perPa = i.flow / 3600000; // 1 Pa당 수력 동력, kW
+    const left = aeration - i.addedPump; // 분담률 100%일 때 팬에 쓸 수 있는 전력, kW
+    // 이보다 효율이 낮으면 어떤 압력으로도 절감되지 않는다. 추가 펌프가 0이면 폭기 효율 ÷ 팬 효율
+    const minEfficiency = oxygenDemand > 0 && left > 0 ? oxygenDemand / (left * i.fanEfficiency) : null;
+    const fullPressure = E > 0 ? oxygenDemand / (E * perPa) : null; // 분담률이 100%가 되는 추가 압력손실, Pa
+    const best = fullPressure === null ? -Infinity : left - (fullPressure * perPa) / i.fanEfficiency; // 그때의 순절감, kW
+    const reachable = minEfficiency !== null && best >= -1e-12;
+    const slope = E / i.aerationEfficiency - 1 / i.fanEfficiency; // 수력 동력 1 kW당 순절감
+    return {
+      minEfficiency,
+      // 순절감이 0이 되는 추가 압력손실의 아래쪽과 위쪽, Pa. 절감되는 구간이 없으면 추가 펌프가 0일 때만 0 Pa에서 손익분기
+      low: i.addedPump === 0 ? 0 : reachable && slope > 0 ? i.addedPump / (slope * perPa) : null,
+      high: reachable ? breakEven(left, i.flow, i.fanEfficiency) : i.addedPump === 0 ? 0 : null,
+      best: reachable && best > 1e-9 ? { pressure: fullPressure, saving: best } : null, // 가장 유리한 압력
     };
   }
 
@@ -191,7 +259,8 @@
     const { captured, oxygenDemand, bodLoad } = organicLoad(i);
 
     const kla = modeOf(i) === "kla" ? shareFromKla(i, oxygenDemand) : null;
-    const oxygenShare = kla ? kla.share : i.oxygenShare;
+    const pressure = modeOf(i) === "pressure" ? shareFromPressure(i, oxygenDemand) : null;
+    const oxygenShare = kla ? kla.share : pressure ? pressure.share : i.oxygenShare;
 
     const fan = fanPower(i.flow, i.pressureLoss, i.fanEfficiency);
     const aeration = oxygenDemand / i.aerationEfficiency;
@@ -201,6 +270,8 @@
     const netSaving = aeration * oxygenShare - addedFan - i.addedPump;
 
     if (kla) Object.assign(kla, breakEvenKla(addedFan + i.addedPump, aeration, kla.minKla));
+
+    if (pressure) Object.assign(pressure, pressureLimits(i, oxygenDemand, aeration));
 
     // 일체형의 전력 분해: 추가 팬과 추가 펌프가 더해지고, 폭기는 분담률만큼 줄어든다.
     const integrated = {
@@ -218,7 +289,8 @@
         integrated, // kW
         captured, oxygenDemand, bodLoad,
         oxygenShare, // 계산에 쓴 산소 분담률
-        kla,         // KLa 방식의 계산 결과. 직접 입력이면 null
+        kla,         // KLa 방식의 계산 결과. 아니면 null
+        ...(pressure ? { pressure } : {}), // 압력손실 연동일 때만 있다
         fan, aeration, baseTotal, addedFan, netSaving, // kW
         aerationFraction: aeration / baseTotal,        // 폭기 비중 = 절감률 상한
         savingRate: netSaving / baseTotal,
@@ -228,10 +300,10 @@
         // 분담률 100%, 추가 펌프 0 기준
         breakEvenMax: breakEven(aeration, i.flow, i.fanEfficiency), // Pa
         // 현재 분담률과 추가 펌프 기준
-        breakEvenCurrent: breakEven(aeration * oxygenShare - i.addedPump, i.flow, i.fanEfficiency), // Pa 또는 null
+        breakEvenCurrent: pressure ? pressure.high : breakEven(aeration * oxygenShare - i.addedPump, i.flow, i.fanEfficiency), // Pa 또는 null
       },
     };
   }
 
-  root.Calc = Object.freeze({ DEFAULTS, KLA_DEFAULTS, KLA_REFERENCE_VOLUME, LOAD_DEFAULTS, OXYGEN_PER_BOD, PRESETS, presetInput, dailyBodFromGas, validate, calculate });
+  root.Calc = Object.freeze({ DEFAULTS, KLA_DEFAULTS, KLA_REFERENCE_VOLUME, LOAD_DEFAULTS, PRESSURE_DEFAULTS, LAYER_DEFAULTS, MIXED_LIQUOR_ALPHA, OXYGEN_PER_BOD, waterLayer, layerDepthOf, PRESETS, presetInput, dailyBodFromGas, validate, calculate });
 })(globalThis);

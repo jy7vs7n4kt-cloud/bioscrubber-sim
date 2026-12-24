@@ -456,7 +456,7 @@
       levelLabel.place.y = view.level;
       const speed = Dims3D.passageSpeed(data.flow, view.level);
       const state = Dims3D.speedState(speed);
-      $("view3d-speed").textContent = `통로 풍속 약 ${num(speed, 1)} m/s (허용 11~16 [문헌])`;
+      $("view3d-speed").textContent = !data.speedKnown ? "통로 풍속은 5번 형번만 계산합니다" : `통로 풍속 약 ${num(speed, 1)} m/s (허용 11~16 [문헌])`;
       airLabel.place.set(L / 2 + size.length * 0.42, -size.depth * 0.92, size.width * 0.3);
       sludgeAirLabel.place.set(TANK_X + need.length * 0.6, FLOOR + need.depth * 0.08, need.width * 0.3);
       const air = Dims3D.airShare(view.mode, data.oxygenShare);
@@ -464,8 +464,9 @@
       $("view3d-air").textContent = separate.visible ? "폭기 기포 100%: 산소를 모두 별도 활성슬러지조의 폭기로 공급"
         : `보조 폭기 기포 ${num(air * 100, 1)}% = 100% − 산소 분담률 ${num(data.oxygenShare * 100, 1)}%`;
       const notes = [];
-      if (state === "high") notes.push("이 유량이면 통로 풍속이 허용 상한을 넘습니다. 그림은 5번 형번 한 대로 고정이며, 실제로는 더 큰 장치나 여러 대가 필요합니다.");
-      if (state === "low") notes.push("이 유량이면 통로 풍속이 허용 하한보다 느립니다. 그림은 5번 형번 한 대로 고정입니다.");
+      if (!data.speedKnown) notes.push("그림은 5번 형번 한 대로 고정이며, 현재 유량에 맞는 형번의 모양이 아닙니다.");
+      else if (state === "high") notes.push("이 유량이면 통로 풍속이 허용 상한을 넘습니다. 그림은 5번 형번 한 대로 고정이며, 실제로는 더 큰 장치나 여러 대가 필요합니다.");
+      if (data.speedKnown && state === "low") notes.push("이 유량이면 통로 풍속이 허용 하한보다 느립니다. 그림은 5번 형번 한 대로 고정입니다.");
       const limited = (name, volume, b) => { if (b.limited) notes.push(`${name}가 너무 ${volume > b.drawn ? "커서" : "작아서"} 그림에서는 ${volumeText(b.drawn)} m³로 그렸습니다.`); };
       if (integrated.visible) limited("일체형 수조", data.tankVolume, size);
       if (separate.visible || outline.visible) limited("필요 부피", data.requiredVolume, need);
@@ -551,9 +552,13 @@
       requestAnimationFrame((now) => { last = now; loop(now); });
     }
 
+    let shown = null; // 화면에 보이는 그림의 크기
     function resize() {
       const width = box.clientWidth, height = box.clientHeight;
       if (!width || !height) return;
+      // 결론 화면에서 돌아온 경우. 보던 시점을 그대로 둔다.
+      if (shown && shown.width === width && shown.height === height) { applyLabels(); draw(); return; }
+      shown = { width, height };
       renderer.setSize(width, height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
@@ -568,7 +573,12 @@
       $("view3d-stale").hidden = !r || r.ok;
       if (!r || !r.ok) return; // 입력이 틀리면 마지막 정상 그림을 남기고 알린다
       const before = data;
-      data = { flow: r.input.flow, tankVolume: r.input.tankVolume, requiredVolume: r.values.requiredVolume, oxygenShare: r.values.oxygenShare };
+      data = { flow: r.input.flow, tankVolume: r.input.tankVolume, requiredVolume: r.values.requiredVolume, oxygenShare: r.values.oxygenShare, speedKnown: r.drawing.speedKnown };
+      if (r.drawing.level !== null) {
+        view.level = r.drawing.level;
+        $("view3d-level").value = view.level * 1000;
+        $("view3d-level-value").textContent = num(view.level * 1000, 0) + " mm";
+      }
       layout();
       if (view.focus === "all" && (!before || before.tankVolume !== data.tankVolume || before.requiredVolume !== data.requiredVolume)) fit();
       draw();
@@ -590,7 +600,8 @@
       draw();
     });
     $("view3d-outline").addEventListener("change", () => { view.outline = $("view3d-outline").checked; layout(); if (view.focus === "all") fit(); draw(); });
-    $("view3d-level").addEventListener("input", () => { view.level = $("view3d-level").valueAsNumber / 1000; $("view3d-level-value").textContent = $("view3d-level").value + " mm"; layout(); draw(); });
+    $("view3d-level").addEventListener("input", () => { view.level = $("view3d-level").valueAsNumber / 1000; $("view3d-level-value").textContent = $("view3d-level").value + " mm"; layout(); draw();
+      dispatchEvent(new CustomEvent("level-input", { detail: $("view3d-level").valueAsNumber })); }); // 계산 화면의 풍속 경고에도 쓴다
     $("view3d-play").addEventListener("click", () => { playing = !playing; wake(); });
     new IntersectionObserver((list) => { onScreen = list[list.length - 1].isIntersecting; wake(); }).observe(box);
     wake();
@@ -611,8 +622,52 @@
     new ResizeObserver(resize).observe(box);
     resize();
 
-    // 화면 확인용. 그린 물체의 실제 크기를 읽는다.
+    /* ----- 결론 화면용 정지 그림 두 장 ----- */
+    // 분리형과 일체형을 같은 각도와 거리로 그려 이미지로 돌려주고, 보던 화면은 원래대로 되돌린다.
+    function snapshot({ flow, volume, oxygenShare, level }, width = 800, height = 500) {
+      if ($("view3d").hidden || !shown || !data) return null;
+      const saved = { view: { ...view }, data, position: camera.position.clone(), target: controls.target.clone(), aspect: camera.aspect };
+      const setCamera = (aspect) => { camera.aspect = aspect; camera.updateProjectionMatrix(); };
+      const images = {};
+      try {
+        data = { flow, tankVolume: volume, requiredVolume: volume, oxygenShare, speedKnown: true };
+        Object.assign(view, { labels: "none", focus: "all", outline: false, level: level ?? LEVEL.base });
+        renderer.setSize(width, height);
+        setCamera(width / height);
+        const shots = ["separate", "integrated"].map((mode) => {
+          view.mode = mode;
+          layout();
+          fit(FRONT.clone());
+          return { mode, target: controls.target.clone(), distance: camera.position.distanceTo(controls.target) };
+        });
+        const distance = Math.max(...shots.map((s) => s.distance)); // 더 멀리서 봐야 하는 쪽에 맞춘다
+        for (const { mode, target } of shots) {
+          view.mode = mode;
+          layout();
+          controls.target.copy(target);
+          camera.position.copy(target).addScaledVector(FRONT.clone().normalize(), distance);
+          controls.update();
+          drawMoving();
+          renderer.render(scene, camera);
+          images[mode] = renderer.domElement.toDataURL("image/png");
+        }
+      } finally {
+        Object.assign(view, saved.view);
+        data = saved.data;
+        renderer.setSize(shown.width, shown.height);
+        setCamera(saved.aspect);
+        layout();
+        controls.target.copy(saved.target);
+        camera.position.copy(saved.position);
+        controls.update();
+        draw();
+      }
+      return images;
+    }
+
     globalThis.View3D = {
+      snapshot,
+      // 화면 확인용. 그린 물체의 실제 크기를 읽는다.
       inspect() {
         scene.updateMatrixWorld(true);
         const size = (o) => o.scale.toArray();
