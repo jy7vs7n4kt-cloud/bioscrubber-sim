@@ -1,7 +1,7 @@
 // 화면 코드. 계산은 calc.js, 판정은 judge.js에 맡기고 여기서는 입력을 넘기고 결과를 그리기만 한다.
 (function () {
   "use strict";
-  const { DEFAULTS, KLA_DEFAULTS, presetInput } = Calc;
+  const { DEFAULTS, KLA_DEFAULTS, KLA_REFERENCE_VOLUME, LOAD_DEFAULTS, presetInput, dailyBodFromGas } = Calc;
   const $ = (id) => document.getElementById(id);
 
   // known: 출처표에 있는 값과 그 성격. 여기 없는 값은 [가정](직접 정한 값)으로 표시한다.
@@ -15,7 +15,7 @@
     ["43.3", "선회 폭기", LIT, "Zhang 2019, 0.721 min⁻¹ 환산. 공기 8 m³/h를 불어 넣은 실험의 최댓값으로, 추가 전력 없이 얻는 값이 아님"],
     ["46.9~552.6", "벤투리 인젝터", LIT, "Ordaz 2022, 수돗물. 펌프로 3.6~21.5 kW/m³를 투입한 조건으로, 추가 전력 없이 얻는 값이 아님. 수조 0.53 m³로 환산하면 약 1.9~11.4 kW라서 기본값의 폭기 전력 0.48 kW보다 훨씬 큼"],
   ];
-  // mode가 있는 입력은 그 분담률 입력 방식에서만 보인다. numMax: 슬라이더보다 넓은 숫자칸 상한
+  // mode가 있는 입력은 그 분담률 입력 방식에서만, load가 있는 입력은 그 부하 입력 방식에서만 보인다. numMax: 슬라이더보다 넓은 숫자칸 상한
   const GROUPS = [
     ["일체형 조건", [
       { key: "oxygenShare", mode: "direct", label: "산소 분담률", unit: "%", percent: true, min: 0, max: 100, step: 1, hint: "기액접촉으로 공급하는 산소의 비율",
@@ -31,11 +31,13 @@
     ["배가스", [
       { key: "flow", label: "배가스 유량", unit: "m³/h", min: 1000, max: 50000, step: 500, known: [
         [5000, ASM, "5번 형번(정격 6,000 m³/h)을 5,000 m³/h로 운전하는 조건. 원문 확인 필요"], [10000, ASM, "직접 정한 기준 조건"], [36000, LIT, "임지영 2018, 사료공장 실측"]] },
-      { key: "concentration", label: "유기물 농도", unit: "mg/m³", min: 10, max: 1000, step: 0.5, known: [
+      { key: "concentration", load: "gas", label: "유기물 농도", unit: "mg/m³", min: 10, max: 1000, step: 0.5, known: [
         [200, ASM, "직접 정한 기준 조건"], [71.5, LIT, "임지영 2018, 실측값을 환산"]] },
-      { key: "captureRate", label: "포집률", unit: "", min: 0.1, max: 1, step: 0.01,
+      { key: "captureRate", load: "gas", label: "포집률", unit: "", min: 0.1, max: 1, step: 0.01,
         marks: [[0.57, "0.57"], [0.9, "0.90"]], refNote: "참고: 악취물질 평균 0.57 (임지영 2018, 약액세정), 분진 0.90 (가정)",
         known: [[0.9, ASM, "분진 집진효율 가정값"], [0.57, LIT, "악취물질 평균, 약액세정"]] },
+      { key: "bodDaily", load: "bod", label: "BOD 부하", unit: "kg BOD/일", hint: "물에 새로 들어오는 하루 부하. 하루 24시간 가동으로 계산",
+        known: [[17.28, ASM, "기본값의 배가스 조건으로 계산한 값"], [34.56, ASM, "10,000 m³/h 조건으로 계산한 값"], [44.47872, ASM, "사료공장 실측 유량과 농도에 포집률 0.90, 환산 0.8을 가정해 계산한 값"]] },
     ]],
     ["장치", [
       { key: "pressureLoss", label: "세정집진기 압력손실", unit: "Pa", min: 620, max: 980, step: 5, known: [[800, ASM, "장치 자료 620~980 Pa의 중간값"]] },
@@ -63,7 +65,8 @@
   const RULES = { green: "절감률이 +2%보다 큼", yellow: "절감률이 −2%~+2% 사이", red: "절감률이 −2%보다 작음" };
   const STATUS_VAR = { green: "var(--green)", yellow: "var(--yellow)", red: "var(--red)" };
 
-  let state = { ...DEFAULTS, ...KLA_DEFAULTS };
+  // 화면은 접촉부 고정으로 시작한다. calc.js는 지정하지 않으면 독립 입력이다.
+  let state = { ...DEFAULTS, ...KLA_DEFAULTS, ...LOAD_DEFAULTS, klaVolumeMode: "fixedContact" };
   let current = null;
 
   /* ---------- 표시 도우미 ---------- */
@@ -89,7 +92,7 @@
   const breakEvenText = (pa) => (pa === null ? "없음 (항상 손실)" : "약 " + num(pa, pa > 0 && pa < 10 ? 1 : 0));
   // 계산된 분담률은 2.6%처럼 작을 수 있어 소수 첫째 자리까지 적는다.
   const shareText = (v) => num(v.oxygenShare * 100, v.kla ? 1 : 0) + "%";
-  const visible = (f) => !f.mode || f.mode === state.shareMode;
+  const visible = (f) => (!f.mode || f.mode === state.shareMode) && (!f.load || f.load === state.loadMode);
 
   function showTip(event, title, body) {
     const tip = $("tooltip");
@@ -148,19 +151,41 @@
     return box;
   }
 
-  // 산소 분담률을 직접 넣을지, KLa로 계산할지 고른다.
-  function buildModeChoice() {
-    const option = (value, text) => {
-      const input = el("input", { type: "radio", name: "share-mode", value, checked: state.shareMode === value });
-      input.addEventListener("change", () => { state.shareMode = value; showMode(); schedule(); });
-      return el("label", {}, input, text);
-    };
-    const box = el("div", { className: "mode", role: "radiogroup" }, el("span", {}, "산소 분담률 입력 방식"),
-      el("div", {}, option("direct", "직접 입력"), option("kla", "KLa로 계산")));
-    box.setAttribute("aria-label", "산소 분담률 입력 방식");
+  // 계산 방식 고르기. key는 state의 이름, onPick은 바꾸기 직전에 부른다.
+  function buildChoice(key, title, options, onPick) {
+    const box = el("div", { className: "mode", role: "radiogroup" }, el("span", {}, title),
+      el("div", {}, ...options.map(([value, text]) => {
+        const input = el("input", { type: "radio", name: key, value, checked: state[key] === value });
+        input.addEventListener("change", () => { if (onPick) onPick(value); state[key] = value; showMode(); schedule(); });
+        return el("label", {}, input, text);
+      })));
+    box.setAttribute("aria-label", title);
     return box;
   }
-  const showMode = () => { for (const f of FIELDS) f.box.hidden = !visible(f); };
+  const shareChoice = buildChoice("shareMode", "산소 분담률 입력 방식", [["direct", "직접 입력"], ["kla", "KLa로 계산"]]);
+  const contactChoice = buildChoice("klaVolumeMode", "수조 부피와 KLa의 관계", [["fixedContact", "접촉부 고정"], ["independent", "독립 입력"]]);
+  contactChoice.append(el("p", { className: "source", id: "contact-note" }));
+  // 직접 입력으로 바꾸면 그때 배가스로 계산한 부하를 채워 결과가 갑자기 바뀌지 않게 한다.
+  const loadChoice = buildChoice("loadMode", "유기물 부하 입력 방식", [["gas", "배가스로 계산"], ["bod", "BOD 부하 직접 입력"]], (value) => {
+    const daily = value === "bod" ? dailyBodFromGas(state) : null;
+    if (daily === null) return;
+    state.bodDaily = daily;
+    syncField(FIELDS.find((f) => f.key === "bodDaily"));
+  });
+  loadChoice.append(el("p", { className: "source", id: "load-note" }));
+  const REF_VOLUME = num(KLA_REFERENCE_VOLUME, 2) + " m³";
+  const fixedContact = () => state.klaVolumeMode === "fixedContact";
+
+  function showMode() {
+    for (const f of FIELDS) f.box.hidden = !visible(f);
+    loadChoice.querySelector("p").textContent = state.loadMode === "bod"
+      ? "유기물 농도와 포집률은 쓰지 않습니다. BOD 1 kg당 산소 1 kg이 든다고 봅니다 [가정]. 배가스 유량은 팬 전력에만 쓰며, 유량을 바꿔도 BOD 부하는 그대로입니다."
+      : "";
+    contactChoice.hidden = state.shareMode !== "kla";
+    contactChoice.querySelector("p").textContent = fixedContact()
+      ? `입력한 KLa를 수조 ${REF_VOLUME}일 때의 값으로 보고, 수조를 키우면 낮춥니다. 접촉부가 같다는 가정에 따른 비교이며 성능 예측이 아닙니다 [가정].`
+      : "수조를 키워도 KLa를 그대로 둡니다. 실제로는 부피를 키우면 KLa가 낮아지므로, 절감으로 나와도 그대로 결론으로 쓰지 마세요.";
+  }
 
   function change(f, value, from) {
     state[f.key] = fromScreen(f, value);
@@ -184,8 +209,9 @@
     .filter((f) => toScreen(f, state[f.key]) < f.min || toScreen(f, state[f.key]) > (f.numMax || f.max))
     .map((f) => ({ field: f.key, message: `${f.label}: ${num(f.min, f.min % 1 ? 1 : 0)}~${num(f.numMax || f.max, f.max % 1 ? 1 : 0)}${f.unit ? " " + f.unit : ""} 범위로 입력해야 합니다` }));
 
-  // KLa와 용존산소도 기본값으로 돌아가고, 고른 입력 방식만 그대로 둔다.
-  const presetState = (name) => ({ ...presetInput(name), ...KLA_DEFAULTS, shareMode: state.shareMode });
+  // KLa와 용존산소도 기본값으로 돌아가고, BOD 부하는 그 프리셋의 배가스 조건으로 계산한 값이 된다. 고른 방식만 그대로 둔다.
+  const presetState = (name) => ({ ...presetInput(name), ...KLA_DEFAULTS, 
+    bodDaily: dailyBodFromGas(presetInput(name)), shareMode: state.shareMode, klaVolumeMode: state.klaVolumeMode, loadMode: state.loadMode });
 
   function applyPreset(name) {
     state = presetState(name); // 이전 입력을 남기지 않고 모두 바꾼다
@@ -214,6 +240,11 @@
       setValue("kla-transfer", num(v.kla.transfer, 4), "kg O₂/h");
       setValue("kla-share", num(v.oxygenShare * 100, 1), "%");
       setValue("kla-min", "약 " + num(v.kla.minKla, v.kla.minKla < 100 ? 1 : 0), "h⁻¹");
+      $("kla-actual-box").hidden = !fixedContact();
+      setValue("kla-actual", num(v.kla.actualKla, v.kla.actualKla < 1 ? 2 : 1), "h⁻¹");
+      $("kla-basis").textContent = fixedContact()
+        ? `두 최소 KLa는 모두 수조 ${REF_VOLUME}일 때의 값이며, 입력한 KLa와 바로 비교할 수 있습니다. 접촉부가 같으면 수조를 키워도 산소전달량은 늘지 않습니다.`
+        : "두 최소 KLa는 모두 현재 수조 부피 기준입니다. 접촉 면적을 그대로 두고 부피만 키우면 KLa가 낮아지므로, 부피를 바꿀 때는 KLa도 다시 정해야 합니다.";
       const possible = v.kla.breakEvenKla !== null;
       $("kla-be-label").textContent = `현재 조건: 추가 압력손실 ${num(state.addedPressure)} Pa, 추가 펌프 ${num(state.addedPump, 2)} kW`;
       setValue("kla-be", possible ? (v.kla.breakEvenKla === 0 ? "0" : "약 " + num(v.kla.breakEvenKla, v.kla.breakEvenKla < 100 ? 1 : 0)) : "어떤 KLa로도 불가", possible ? "h⁻¹" : "");
@@ -273,7 +304,7 @@
   function supplyAxis(v) {
     if (v.kla) {
       const max = v.kla.minKla * 1.2;
-      return { name: "산소전달계수(KLa)", title: "산소전달계수 KLa (h⁻¹)", full: v.kla.minKla, max, now: state.kla, ticks: ticks(max),
+      return { name: "산소전달계수(KLa)", title: "산소전달계수 KLa (h⁻¹" + (fixedContact() ? `, 수조 ${REF_VOLUME} 기준)` : ")"), full: v.kla.minKla, max, now: state.kla, ticks: ticks(max),
         text: (x) => num(x, x < 10 ? 1 : 0) + " h⁻¹", input: (x) => ({ kla: x }) };
     }
     return { name: "산소 분담률", title: "산소 분담률 (%)", full: 1, max: 1, now: state.oxygenShare, ticks: [0, 0.25, 0.5, 0.75, 1].map((s) => [s, num(s * 100) + "%"]),
@@ -424,7 +455,9 @@
   }
 
   $("fields").append(...GROUPS.map(([name, fields]) => el("fieldset", {}, el("legend", {}, name), ...fields.map(buildField))));
-  FIELDS[0].box.before(buildModeChoice());
+  FIELDS[0].box.before(shareChoice);
+  FIELDS.find((f) => f.key === "kla").box.before(contactChoice);
+  FIELDS.find((f) => f.key === "concentration").box.before(loadChoice);
   showMode();
   $("bar-legend").append(...PARTS.map(([key, name]) => {
     const swatch = el("i", { className: "key" });

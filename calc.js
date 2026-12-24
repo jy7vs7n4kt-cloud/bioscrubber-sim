@@ -31,6 +31,17 @@
     doOperating: 2.0,    // 유지 용존산소, mg/L [가정]
   });
 
+  // BOD 부하를 직접 넣을 때만 쓰는 입력. loadMode가 없으면 "gas"(배가스로 계산)로 본다.
+  const LOAD_DEFAULTS = Object.freeze({
+    loadMode: "gas",  // "gas" 또는 "bod"
+    bodDaily: 17.28,  // BOD 부하, kg BOD/일. 기본값의 0.72 kg BOD/h × 24
+  });
+  // 직접 입력한 BOD 1 kg당 산소요구량, kg O₂/kg BOD [가정]. 배가스 계산도 두 값에 같은 0.8을 쓰므로 1:1이다.
+  const OXYGEN_PER_BOD = 1;
+
+  // 접촉부 고정: 입력한 KLa를 이 부피에서의 값으로 본다 [가정], m³
+  const KLA_REFERENCE_VOLUME = 0.53;
+
   // 기본값과 다른 항목만 적는다. 화면에는 presetInput으로 전체 입력을 넣는다.
   const PRESETS = Object.freeze({
     default: Object.freeze({}),
@@ -69,20 +80,40 @@
     doOperating: { label: "유지 용존산소" },
   };
 
+  const LOAD_RULES = {
+    bodDaily: { label: "BOD 부하", positive: true },
+  };
+
+  const loadModeOf = (input) => (input && input.loadMode !== undefined ? input.loadMode : "gas");
   const modeOf = (input) => (input && input.shareMode !== undefined ? input.shareMode : "direct");
 
+  // KLa와 수조 부피의 관계. 지정하지 않으면 "independent"(서로 독립된 입력)로 본다.
+  const klaVolumeModeOf = (input) => (input && input.klaVolumeMode !== undefined ? input.klaVolumeMode : "independent");
+
   // 고른 방식에서 쓰지 않는 입력은 검사하지 않는다.
-  function rulesFor(mode) {
-    if (mode !== "kla") return RULES;
-    const { oxygenShare, ...rest } = RULES;
-    return { ...rest, ...KLA_RULES };
+  function rulesFor(mode, loadMode) {
+    const rules = { ...RULES };
+    if (mode === "kla") {
+      delete rules.oxygenShare;
+      Object.assign(rules, KLA_RULES);
+    }
+    if (loadMode === "bod") {
+      for (const field of ["concentration", "captureRate", "oxygenCoeff"]) delete rules[field];
+      Object.assign(rules, LOAD_RULES);
+    }
+    return rules;
   }
 
   function validate(input) {
     const errors = [];
     const mode = modeOf(input);
     if (mode !== "direct" && mode !== "kla") errors.push({ field: "shareMode", message: "분담률 입력 방식: direct 또는 kla여야 합니다" });
-    for (const [field, rule] of Object.entries(rulesFor(mode))) {
+    const loadMode = loadModeOf(input);
+    if (loadMode !== "gas" && loadMode !== "bod") errors.push({ field: "loadMode", message: "유기물 부하 입력 방식: gas 또는 bod여야 합니다" });
+    if (mode === "kla" && !["independent", "fixedContact"].includes(klaVolumeModeOf(input))) {
+      errors.push({ field: "klaVolumeMode", message: "수조 부피와 KLa의 관계: independent 또는 fixedContact여야 합니다" });
+    }
+    for (const [field, rule] of Object.entries(rulesFor(mode, loadMode))) {
       const value = input ? input[field] : undefined;
       let problem = null;
       // 빈칸("")이 0으로 바뀌어 계산되지 않도록 숫자 형식만 받는다.
@@ -99,14 +130,34 @@
     return errors;
   }
 
+  // 포집 유기물(kg/h), 산소요구량(kg O₂/h), BOD 부하(kg BOD/h)
+  function organicLoad(i) {
+    if (loadModeOf(i) === "bod") {
+      const bodLoad = i.bodDaily / 24; // 하루 24시간 가동
+      return { captured: null, oxygenDemand: bodLoad * OXYGEN_PER_BOD, bodLoad }; // 포집 유기물의 양은 알 수 없다
+    }
+    const captured = (i.flow * i.concentration / 1000000) * i.captureRate;
+    return { captured, oxygenDemand: captured * i.oxygenCoeff, bodLoad: captured * i.oxygenCoeff }; // BOD 환산은 [가정]
+  }
+
+  // 배가스 조건으로 계산한 하루 BOD 부하, kg BOD/일. 직접 입력의 시작값으로 쓴다. 입력이 틀리면 null
+  function dailyBodFromGas(input) {
+    const gas = { ...input, loadMode: "gas" };
+    const wrong = validate(gas).some((e) => ["flow", "concentration", "captureRate", "oxygenCoeff"].includes(e.field));
+    return wrong ? null : Number((organicLoad(gas).bodLoad * 24).toFixed(6)); // 소수 오차를 없앤다
+  }
+
   // KLa와 수조 부피로 산소 분담률을 계산한다.
+  // 접촉부 고정이면 KLa × 부피가 일정하므로 산소전달량을 기준 부피로 계산한다. 최소 KLa도 기준 부피에서의 값이 된다.
   function shareFromKla(i, oxygenDemand) {
-    const perKla = ((i.doSaturation - i.doOperating) * i.tankVolume) / 1000; // KLa 1 h⁻¹당 산소전달량, kg O₂/h
+    const klaVolume = klaVolumeModeOf(i) === "fixedContact" ? KLA_REFERENCE_VOLUME : i.tankVolume; // 입력한 KLa가 뜻하는 부피, m³
+    const perKla = ((i.doSaturation - i.doOperating) * klaVolume) / 1000; // KLa 1 h⁻¹당 산소전달량, kg O₂/h
     const transfer = i.kla * perKla; // kg O₂/h
     // 산소요구량이 0이면 나눌 수 없고 분담할 산소도 없으므로 0%로 둔다.
     const rawShare = oxygenDemand > 0 ? transfer / oxygenDemand : 0;
     return {
       transfer,
+      actualKla: (i.kla * klaVolume) / i.tankVolume, // 현재 수조에서의 KLa, h⁻¹. 독립 입력이면 입력값과 같다
       rawShare,                          // 100%로 제한하기 전
       share: Math.min(1, rawShare),
       capped: rawShare > 1 + 1e-9,       // 소수 오차로 정확히 100%가 "제한됨"이 되지 않게 한다
@@ -137,9 +188,7 @@
     if (errors.length) return { ok: false, errors, values: null };
     const i = input;
 
-    const captured = (i.flow * i.concentration / 1000000) * i.captureRate; // kg/h
-    const oxygenDemand = captured * i.oxygenCoeff; // kg O₂/h
-    const bodLoad = captured * i.oxygenCoeff;      // kg BOD/h [가정]
+    const { captured, oxygenDemand, bodLoad } = organicLoad(i);
 
     const kla = modeOf(i) === "kla" ? shareFromKla(i, oxygenDemand) : null;
     const oxygenShare = kla ? kla.share : i.oxygenShare;
@@ -184,5 +233,5 @@
     };
   }
 
-  root.Calc = Object.freeze({ DEFAULTS, KLA_DEFAULTS, PRESETS, presetInput, validate, calculate });
+  root.Calc = Object.freeze({ DEFAULTS, KLA_DEFAULTS, KLA_REFERENCE_VOLUME, LOAD_DEFAULTS, OXYGEN_PER_BOD, PRESETS, presetInput, dailyBodFromGas, validate, calculate });
 })(globalThis);

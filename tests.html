@@ -21,17 +21,18 @@
 </head>
 <body>
 <h1>계산과 판정 테스트</h1>
-<p id="summary">테스트가 실행되지 않았습니다. calc.js, judge.js, tests.js, judge-tests.js, kla-tests.js, dims3d.js, dims-tests.js가 이 파일과 같은 폴더에 있는지 확인하세요.</p>
+<p id="summary">테스트가 실행되지 않았습니다. calc.js, judge.js, tests.js, judge-tests.js, kla-tests.js, mode-tests.js, dims3d.js, dims-tests.js가 이 파일과 같은 폴더에 있는지 확인하세요.</p>
 <div id="results"></div>
 <script src="calc.js"></script>
 <script src="judge.js"></script>
 <script src="tests.js"></script>
 <script src="judge-tests.js"></script>
 <script src="kla-tests.js"></script>
+<script src="mode-tests.js"></script>
 <script src="dims3d.js"></script>
 <script src="dims-tests.js"></script>
 <script>
-  const results = [...runCalcTests(Calc), ...runJudgeTests(Calc, Judge), ...runKlaTests(Calc, Judge), ...runDimsTests(Dims3D, Calc, Judge)];
+  const results = [...runCalcTests(Calc), ...runJudgeTests(Calc, Judge), ...runKlaTests(Calc, Judge), ...runModeTests(Calc, Judge), ...runDimsTests(Dims3D, Calc, Judge)];
   const failed = results.filter((r) => !r.pass).length;
   const summary = document.getElementById("summary");
   summary.textContent = `전체 ${results.length}개 중 통과 ${results.length - failed}개, 실패 ${failed}개`;
